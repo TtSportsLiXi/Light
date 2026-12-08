@@ -1,0 +1,40 @@
+name: Build Speed Ambient IPA
+on:
+  push:
+    branches: [speed-ambient-ios]
+    paths:
+      - 'ios-speed-ambient/**'
+      - '.github/workflows/speed-ambient-ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iPhone device binary
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project ios-speed-ambient/SpeedAmbient.xcodeproj \
+            -target SpeedAmbient -configuration Release -sdk iphoneos \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/SpeedAmbientBuild" build
+      - name: Package IPA for sideloading
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
+          cp -R "$RUNNER_TEMP/SpeedAmbientBuild/SpeedAmbient.app" "$RUNNER_TEMP/ipa/Payload/"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$RUNNER_TEMP/ipa/Payload/SpeedAmbient.app/Info.plist"
+          file "$RUNNER_TEMP/ipa/Payload/SpeedAmbient.app/SpeedAmbient"
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/dist/SpeedAmbient-v0.1.0-unsigned.ipa" Payload)
+          unzip -t dist/SpeedAmbient-v0.1.0-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpeedAmbient-v0.1.0-IPA
+          path: dist/SpeedAmbient-v0.1.0-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
