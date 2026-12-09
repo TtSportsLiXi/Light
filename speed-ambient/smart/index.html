@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="智慧駕駛感應 · BLE 車內氣氛燈"><title>Speed Ambient · Smart Drive</title>
+<style>
+:root{color-scheme:dark;--bg:#0c111c;--card:#151d2b;--border:#283449;--text:#f1f5fc;--muted:#a9b9cf;--accent:#73a8ff;--color:#368bff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Microsoft JhengHei",sans-serif}main{max-width:1060px;margin:auto;padding:28px 18px 40px}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:26px}.brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(130deg,#62a9ff,#7164f4);display:grid;place-items:center;font-size:24px}.name{font-size:22px;font-weight:800;letter-spacing:-.5px}.sub{color:var(--muted);font-size:14px}.pill{border:1px solid var(--border);border-radius:99px;padding:5px 10px;font-size:13px;color:var(--muted);white-space:nowrap}.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}.stack{display:grid;gap:16px}section{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:20px;min-width:0}h2{font-size:19px;margin:0 0 12px}h3{font-size:16px;margin:16px 0 8px}p{margin:8px 0;color:var(--muted)}.status{padding:10px 12px;background:#1d293b;border-radius:10px;font-size:14px;overflow-wrap:anywhere}.warn{color:#ffd69a}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}button,input{font:inherit}button{padding:10px 14px;border:1px solid #465a77;background:#233249;color:var(--text);border-radius:10px;cursor:pointer;font-weight:650}button.primary{background:#79aaff;color:#0c192d;border-color:#79aaff}button:disabled{opacity:.4;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:3px solid #97c0ff;outline-offset:3px}input[type=text]{width:100%;min-width:0;background:#101827;border:1px solid #3e4e66;border-radius:9px;color:var(--text);padding:10px}input[type=range]{width:100%;accent-color:#85b5ff}input[type=color]{width:34px;height:32px;padding:2px;border:0;border-radius:6px;background:transparent}.hero{text-align:center;padding:24px 15px;background:radial-gradient(ellipse at 50% 90%,color-mix(in srgb,var(--color) 21%,#151d2b),#151d2b 70%)}.dial{position:relative;margin:14px auto 0;max-width:290px}.dial svg{display:block;width:100%;height:auto}.speed{position:absolute;left:0;right:0;top:36%;font-size:70px;line-height:1;font-variant-numeric:tabular-nums;font-weight:750}.unit{display:block;font-size:15px;font-weight:500;color:var(--muted);margin-top:8px}.glow{height:9px;border-radius:20px;margin:18px 6% 12px;background:var(--color);box-shadow:0 0 20px var(--color);transition:background .5s,box-shadow .5s}.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}.device{padding:12px;border:1px solid var(--border);border-radius:12px;margin-top:8px;overflow-wrap:anywhere}.device strong{display:block}.device small,small{color:var(--muted);font-size:13px}.device .row{margin-top:8px}.service{background:#101827;border-radius:10px;margin-top:8px;padding:11px;overflow-wrap:anywhere}.service code{font-size:12px;color:#b9d2ff}.char{margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:13px}.char button{font-size:13px;padding:5px 8px}.palette{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.swatch{display:flex;justify-content:space-between;align-items:center;background:#101827;border-radius:9px;padding:8px;font-size:13px}.log{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#b3c5df;font:12px/1.5 monospace;background:#101827;border-radius:9px;padding:10px}footer{text-align:center;color:var(--muted);font-size:13px;margin-top:20px}@media(max-width:690px){.grid{grid-template-columns:1fr}main{padding:18px 12px 30px}section{padding:16px}.name{font-size:19px}.logo{width:39px;height:39px}.speed{font-size:64px}}
+input[type=number]{width:76px;padding:7px;border:1px solid #465a77;border-radius:8px;background:#101827;color:var(--text);font:inherit}select{padding:8px;border:1px solid #465a77;border-radius:8px;background:#101827;color:var(--text);font:inherit}.palette{grid-template-columns:1fr}.swatch{padding:12px;gap:8px;flex-wrap:wrap}.swatch.active{outline:2px solid var(--accent)}.colors{display:flex;align-items:center;gap:5px}.glow{background:var(--palette,var(--color))}.control-lock{border:1px solid #625038;background:#2a241c;color:#ffdb9f;padding:12px;border-radius:12px;font-size:14px}.config{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.config label{font-size:14px;color:var(--muted)}textarea{width:100%;min-height:160px;padding:10px;color:var(--text);background:#101827;border:1px solid var(--border);border-radius:9px;font:12px monospace;resize:vertical}.hero .pill{display:inline-block}.glow{height:13px} @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.waveControls{display:grid;gap:10px}.waveControls label{display:block;color:var(--muted);font-size:14px}.waveControls input[type=range]{display:block}.waveControls .status{margin:4px 0}.wavePreview{display:grid;grid-template-columns:repeat(30,1fr);gap:2px;height:18px;border-radius:9px;overflow:hidden;margin:12px 0;background:#101827}.wavePreview span{background:var(--dot,#347cf0);border-radius:2px;opacity:.75;animation:travel 3.2s ease-in-out infinite;animation-delay:calc(var(--i)*-.11s)}@keyframes travel{0%,100%{opacity:.18}50%{opacity:1}}@media(prefers-reduced-motion:reduce){.wavePreview span{animation:none;opacity:.8}}.wide{width:100%}.ok{color:#b2efc4}.steps{font-size:13px;color:var(--muted);margin:0 0 12px}.status{white-space:pre-wrap}details{margin-top:8px}
+.drive-state{font-size:24px;font-weight:800;letter-spacing:.03em}.metric{display:flex;align-items:center;justify-content:center;gap:16px;margin:8px 0;color:var(--muted);font-size:14px}.profile{display:grid;gap:9px;padding:13px;background:#101827;border:1px solid var(--border);border-radius:12px}.profile.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.profile .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.profile .row{justify-content:space-between}.profile label{font-size:13px;color:var(--muted)}.profile input[type=range]{width:100%;max-width:170px}.profile .colors{gap:5px}.profile .colors input{width:37px;height:36px}.controls{display:grid;gap:10px}.controls button{min-height:44px}.wavePreview span{animation-duration:var(--duration,3.2s)}.liveBadge{font-size:14px;color:#a9d5ff}.notice{font-size:13px;color:#ffd79b}.mini{font-size:13px;color:var(--muted)}.state-cards{display:grid;gap:9px}.section-title{display:flex;justify-content:space-between;gap:9px;align-items:center}.section-title h2{margin:0}.source{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.full{width:100%}.muted{color:var(--muted)}.bgstat{margin-top:10px;font-size:13px}.status{white-space:pre-wrap}.hero .status{margin-top:12px}.switch{text-align:left;display:flex;gap:8px;align-items:center;font-size:14px}.switch input{width:19px;height:19px;accent-color:var(--accent)}.drive-state{margin-top:4px}.speed{top:34%}.profile strong{font-size:16px} @media(max-width:400px){.pill{font-size:11px}.profile input[type=range]{max-width:120px}.brand{gap:8px}.name{font-size:18px}}
+</style></head><body><main>
+<header><div class="brand"><div class="logo" aria-hidden="true">✦</div><div><div class="name">Speed Ambient</div><div class="sub">智慧駕駛感應 · Smart Drive</div></div></div><span class="pill">SMART / v0.4</span></header>
+<section style="margin-bottom:16px"><h2>藍牙設備</h2><div class="status" id="support" role="status">正在檢查瀏覽器支援…</div><p>請先關閉 ZENGGE App、靠近已通電的控制器，再開啟掃描。需由你選取設備。</p><div class="row"><button class="primary" id="scan">掃描並選擇設備</button><button id="restore">恢復已授權設備</button><button id="disconnect" disabled>中斷連線</button></div><details><summary style="margin-top:12px;color:var(--muted);cursor:pointer">進階：額外 GATT Service UUID</summary><p>瀏覽器僅能存取授權範圍內的服務，預設已列入常見 LED 服務。若知道其他 UUID，可用逗號分隔新增，並重新選擇設備。</p><input type="text" id="extra" placeholder="例如 FFE5, FFF0 或完整 UUID" aria-label="額外 GATT Service UUID"></details><div id="devices"></div></section>
+
+<div class="grid"><div class="stack">
+<section class="hero"><span class="pill" id="modeLabel">手動模擬</span><div class="dial"><svg viewBox="0 0 280 175" aria-hidden="true"><path d="M25 150 A115 115 0 0 1 255 150" fill="none" stroke="#34445d" stroke-width="11" stroke-linecap="round"/><path id="arc" d="M25 150 A115 115 0 0 1 255 150" fill="none" stroke="var(--color)" stroke-width="11" stroke-linecap="round" pathLength="120" stroke-dasharray="0 120"/><g fill="#a9b9cf" font-size="13"><text x="17" y="170">0</text><text x="239" y="170">120</text></g></svg><div class="speed"><span id="speed">0</span><span class="unit">km/h</span></div></div><div class="drive-state" id="driveState">停等 / 靜止</div><div class="metric"><span id="accel">+0.00 m/s²</span><span id="effectLabel">慢速波浪</span></div><div class="glow"></div><div class="wavePreview" id="wavePreview" aria-hidden="true"></div><p id="colorLabel" class="mini">智慧配色預覽</p><div class="status" id="liveStatus" role="status">未啟用實體燈光控制</div><p id="backgroundStatus" class="bgstat">前景執行 · 等待測試</p></section>
+<section><h2>實體燈光控制</h2><div class="status" id="waveStatus" role="status">尚未找到 FFFF / FF01</div><p>停車時完成測試。波浪為已驗證的指令；流光為新增選項，未確認前自動使用波浪替代。</p><div class="controls"><div class="row"><label for="testEffect">測試特效</label><select id="testEffect"><option value="1">波浪</option><option value="3">流光（新）</option><option value="9">呼吸（新）</option></select><button id="testWave" disabled>送出測試</button></div><button id="confirmWave" disabled>確認此特效正常</button><p class="mini" id="verifiedList">已確認：尚無</p><div class="row"><button class="primary" id="startAuto" disabled>啟用智慧駕駛</button><button id="stopAuto" disabled>停止控制</button></div><div class="status" id="writeStatus" role="status">連線不會自動寫入燈效，需手動測試並啟用。</div><label class="switch"><input id="autoReconnect" type="checkbox" checked>斷線時嘗試重新連線（最多 3 次）</label><details><summary>進階藍牙設定</summary><div class="config"><label for="cmdId">傳輸類型</label><select id="cmdId"><option value="11">0x0B · 預設</option><option value="10">0x0A · 相容</option></select><label for="writeMethod">寫入方式</label><select id="writeMethod"><option value="auto">自動</option><option value="without">無回應</option><option value="with">有回應</option></select></div><p>若更改設定，需重新測試。僅使用 FF01 控制燈光。</p></details></div></section>
+<section><h2>車速來源</h2><div class="source"><button class="primary" id="gps">啟用 GPS</button><button id="sim">手動模擬</button><button id="demo">一鍵完整駕駛模擬</button></div><p id="gpsStatus" role="status">拖動滑桿或播放模擬，測試時無須開車。</p><label for="slider">模擬速度 <strong id="sliderValue">0 km/h</strong></label><input id="slider" type="range" min="0" max="120" value="0"><div class="scale"><span>0</span><span>60</span><span>120 km/h</span></div><p class="notice">一鍵模擬包含起步、加速、巡航、減速、靜止。請停車時操作；不要在行駛時調整畫面。GPS 不儲存位置。</p></section>
+</div><div class="stack"><section><div class="section-title"><h2>駕駛狀態設定</h2><span class="pill">5 種狀態</span></div><p>由車速和加速度趨勢自動判定，非僅速度門檻。每個狀態可設定顏色、特效及速度。</p><div class="controls"><label for="brightness">整體亮度上限 <strong id="brightnessValue">25%</strong></label><input id="brightness" type="range" min="1" max="100" step="1" value="25"><div class="config"><label for="direction">方向</label><select id="direction"><option value="1">向右</option><option value="2">向左</option><option value="5">往返</option></select><label for="fade">配色過渡</label><select id="fade"><option value="0">直接切換</option><option value="3">3 秒</option><option value="5">5 秒</option><option value="7">7 秒</option></select></div><p class="mini">過渡時逐步混色並降低指令頻率。控制器可能在每次更新時重啟動畫，此功能不保證實體動畫無縫。</p><div id="profiles" class="state-cards"></div><button id="reset">恢復預設狀態設定</button><p id="configStatus" role="status">設定儲存於本機。</p></div></section><section><h2>設備資料與 GATT</h2><div class="status" id="connection" role="status">尚未連線</div><div id="services"></div><div class="row" style="margin-top:14px"><button id="export" disabled>匯出設備 JSON</button><button id="copyData" disabled>顯示 / 複製 JSON</button><button id="forget">清除本機紀錄</button></div><div id="jsonPanel" hidden><textarea id="jsonText" readonly aria-label="設備 JSON"></textarea><button id="copyJson">複製文字</button><p id="copyStatus" role="status">亦可長按選取文字。</p></div><p>僅在按下測試或啟用連動後寫入 FF01；FF11 不使用。MAC、RSSI 和完整廣播封包不一定能取得。</p></section>
+<section><h2>診斷紀錄</h2><div class="log" id="log" role="log">等待操作…</div></section>
+</div></div><footer>本機處理 · 不上傳 GPS 位置 · 背景運作取決於 iOS / Bluefy · 實體新特效需確認</footer></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),bt=navigator.bluetooth,key="speed-ambient-smart-v04";
+const STATE_NAMES={idle:"停等 / 靜止",launch:"起步",accel:"持續加速",cruise:"穩定巡航",decel:"減速"};
+const EFFECT_NAMES={1:"波浪",3:"流光",9:"呼吸"};
+const STATE_KEYS=Object.keys(STATE_NAMES);
+const DEFAULTS={
+ idle:{mode:1,speed:14,colors:["#2459b8","#4862c9","#6255b2"]},
+ launch:{mode:1,speed:27,colors:["#366aff","#36a8e7","#65dada"]},
+ accel:{mode:3,speed:43,colors:["#4175ef","#34a8ff","#72ddef"]},
+ cruise:{mode:1,speed:29,colors:["#3578d6","#3a92d4","#5eb9c7"]},
+ decel:{mode:1,speed:17,colors:["#5068b7","#6657b8","#927acb"]}
+};
+function clone(v){return JSON.parse(JSON.stringify(v))}
+function load(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){log("本機儲存失敗："+e.message)}}
+let logs=[],records=load(key+"-devices",{}),known=new Map(),selected=null,server=null,connecting=false,writer=null,notifier=null;
+let auto=false,busy=false,seq=0,generation=0,lastSent="",lastSendAt=0,verified=new Set(),testedMode=null,reconnectTimer=null,reconnectCount=0,deliberate=false;
+let mode="sim",watch=null,gpsRun=0,lastFix=0,speedValid=true,currentSpeed=0,filtered=null,simLast=0,demoStart=null,backgroundSince=null,maxGap=0,lastTick=Date.now(),lastGpsStamp=0;
+const validColor=c=>typeof c==="string"&&/^#[0-9a-f]{6}$/i.test(c);
+function log(t){logs.unshift(new Date().toLocaleTimeString("zh-TW")+"  "+t);logs=logs.slice(0,100);$("log").textContent=logs.join("\n")}
+const cfg=clone(DEFAULTS),saved=load(key+"-profiles",{});
+for(const s of STATE_KEYS){const p=saved[s];if(p&&[1,3,9].includes(p.mode)&&Number.isInteger(p.speed)&&p.speed>=1&&p.speed<=100&&Array.isArray(p.colors)&&p.colors.length===3&&p.colors.every(validColor))cfg[s]=p}
+const settings=load(key+"-settings",{});
+$("brightness").value=Number.isInteger(settings.brightness)&&settings.brightness>=1&&settings.brightness<=100?settings.brightness:25;
+$("direction").value=[1,2,5].includes(settings.direction)?settings.direction:1;
+$("fade").value=[0,3,5,7].includes(settings.fade)?settings.fade:5;
+$("autoReconnect").checked=settings.reconnect!==false;
+function controls(){return {brightness:Number($("brightness").value),direction:Number($("direction").value),fade:Number($("fade").value),reconnect:$("autoReconnect").checked}}
+function persist(){save(key+"-profiles",cfg);save(key+"-settings",controls());$("configStatus").textContent="已儲存於本機。"}
+class DriveDetector {
+ constructor(){this.reset()}
+ reset(){this.state=null;this.entered=0;this.prev=null;this.accel=0;this.candidate=null;this.since=0}
+ update(v,t){
+  if(!Number.isFinite(v)||v<0||!Number.isFinite(t))return this.state;
+  if(!this.prev){this.prev={v,t};this.state=v<=2.2?"idle":"cruise";this.entered=t;return this.state}
+  const dt=(t-this.prev.t)/1000;
+  if(dt<.25)return this.state;
+  if(dt>5){this.accel=0;this.candidate=null;this.prev={v,t};this.state=v<=2.2?"idle":"cruise";this.entered=t;return this.state}
+  const a=Math.max(-4,Math.min(4,(v-this.prev.v)/(3.6*dt)));
+  this.accel=.6*a+.4*this.accel;this.prev={v,t};
+  let next;
+  if(v<=2.2)next="idle";
+  else if(this.state==="idle"&&v<4.5)next="idle";
+  else if(this.state==="idle")next="launch";
+  else if(this.state==="launch"&&t-this.entered<4000)next="launch";
+  else if(this.accel>=.45||(this.state==="accel"&&this.accel>=.18))next="accel";
+  else if(this.accel<=-.45||(this.state==="decel"&&this.accel<=-.18))next="decel";
+  else next="cruise";
+  if(next===this.state){this.candidate=null;return this.state}
+  if(next!==this.candidate){this.candidate=next;this.since=t;return this.state}
+  if(t-this.since>=(next==="launch"?1000:2000)){this.state=next;this.entered=t;this.candidate=null}
+  return this.state
+ }
+}
+const detector=new DriveDetector();
+let scene=null,transition=null,targetKey="",applied=null;
+function mixColor(a,b,t){return "#"+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,"0")).join("")}
+function sceneAt(now){
+ if(!transition)return scene;
+ const t=Math.max(0,Math.min(1,(now-transition.at)/transition.duration));
+ if(t>=1){scene=transition.to;transition=null;return scene}
+ const u=t*t*(3-2*t),a=transition.from,b=transition.to;
+ return {mode:a.mode,colors:a.colors.map((c,i)=>mixColor(c,b.colors[i],u)),speed:Math.round(a.speed+(b.speed-a.speed)*u),brightness:Math.round(a.brightness+(b.brightness-a.brightness)*u),direction:a.direction};
+}
+function target(){
+ const p=cfg[detector.state||"idle"],c=controls();
+ return {mode:(auto&&!verified.has(p.mode))?1:p.mode,colors:p.colors.slice(),speed:p.speed,brightness:c.brightness,direction:c.direction}
+}
+function refreshTarget(now=Date.now(),immediate=false){
+ const to=target(),k=JSON.stringify(to);
+ if(k===targetKey&&!immediate)return;
+ const from=(auto&&applied)?clone(applied):sceneAt(now);
+ targetKey=k;
+ if(!from||immediate||controls().fade===0){scene=to;transition=null}
+ else{scene=from;transition={from,to,at:now,duration:controls().fade*1000}}
+}
+function preview(now=Date.now()){
+ const s=sceneAt(now);if(!s)return;
+ const colors=speedValid?s.colors:["#65718a","#65718a","#65718a"];
+ document.documentElement.style.setProperty("--color",colors[0]);
+ document.documentElement.style.setProperty("--palette","linear-gradient(90deg,"+colors.join(",")+")");
+ $("driveState").textContent=speedValid?STATE_NAMES[detector.state||"idle"]:"等待有效車速";
+ $("accel").textContent=speedValid?(detector.accel>=0?"+":"")+detector.accel.toFixed(2)+" m/s²":"— m/s²";
+ $("effectLabel").textContent=speedValid?EFFECT_NAMES[s.mode]+" · "+s.speed+"%"+(transition?" · 漸變中":""):"保持上次燈效";
+ $("colorLabel").textContent=speedValid?colors.join(" / ").toUpperCase():"GPS 訊號無效，暫停送出指令";
+ $("speed").textContent=speedValid?String(Math.round(currentSpeed)):"—";
+ $("arc").setAttribute("stroke-dasharray",(speedValid?Math.min(120,Math.round(currentSpeed)):0)+" 120");
+ document.querySelectorAll(".profile").forEach(el=>el.classList.toggle("active",speedValid&&el.dataset.state===detector.state));
+ const el=$("wavePreview");if(!el.children.length)for(let i=0;i<30;i++){const e=document.createElement("span");e.style.setProperty("--i",i);el.append(e)}
+ el.style.setProperty("--duration",Math.max(1.5,7-s.speed*.05)+"s");
+ for(let i=0;i<30;i++)el.children[i].style.setProperty("--dot",colors[Math.floor(i/5)%3]);
+}
+function renderProfiles(){
+ const wrap=$("profiles");wrap.replaceChildren();
+ for(const state of STATE_KEYS){
+  const p=cfg[state],el=document.createElement("div");el.className="profile";el.dataset.state=state;
+  const top=document.createElement("div");top.className="top";const title=document.createElement("strong");title.textContent=STATE_NAMES[state];const modeSelect=document.createElement("select");modeSelect.setAttribute("aria-label",STATE_NAMES[state]+"特效");
+  for(const [v,name] of Object.entries(EFFECT_NAMES)){let op=document.createElement("option");op.value=v;op.textContent=name;modeSelect.append(op)}
+  modeSelect.value=p.mode;modeSelect.onchange=()=>{p.mode=Number(modeSelect.value);persist();refreshTarget()};
+  top.append(title,modeSelect);
+  const row=document.createElement("div");row.className="row";const cs=document.createElement("div");cs.className="colors";
+  p.colors.forEach((c,i)=>{const input=document.createElement("input");input.type="color";input.value=c;input.setAttribute("aria-label",STATE_NAMES[state]+"色彩 "+(i+1));input.oninput=()=>{p.colors[i]=input.value;persist();refreshTarget()};cs.append(input)});
+  const sl=document.createElement("label");sl.textContent="速度 "+p.speed+"%";
+  const slider=document.createElement("input");slider.type="range";slider.min=1;slider.max=100;slider.value=p.speed;slider.setAttribute("aria-label",STATE_NAMES[state]+"動畫速度");slider.oninput=()=>{p.speed=Number(slider.value);sl.textContent="速度 "+p.speed+"%";persist();refreshTarget()};
+  row.append(cs,sl,slider);el.append(top,row);wrap.append(el)
+ }
+}
+for(const id of ["brightness","direction","fade","autoReconnect"])$(id).addEventListener("change",()=>{ $("brightnessValue").textContent=$("brightness").value+"%";persist();refreshTarget()});
+$("brightness").addEventListener("input",()=>{$("brightnessValue").textContent=$("brightness").value+"%"});
+$("reset").onclick=()=>{if(!confirm("恢復五種駕駛狀態預設配色？"))return;for(const s of STATE_KEYS)cfg[s]=clone(DEFAULTS[s]);renderProfiles();persist();refreshTarget()};
+function sample(v,t){
+ if(!Number.isFinite(v)||v<0)return;
+ speedValid=true;currentSpeed=v;
+ const old=detector.state;detector.update(v,t);
+ if(old!==detector.state){log("駕駛狀態："+STATE_NAMES[detector.state]);refreshTarget(Date.now())}
+ else if(!scene)refreshTarget(Date.now(),true);
+ preview();updateUI();
+}
+function invalid(reason){if(speedValid)log("GPS 暫停："+reason);speedValid=false;filtered=null;detector.reset();targetKey="";transition=null;if(applied)scene=clone(applied);$("gpsStatus").textContent=reason;preview();updateUI()}
+function gpsFresh(now=Date.now()){return mode!=="gps"||(speedValid&&lastFix>0&&now-lastFix<=10000)}
+function stopGPS(){gpsRun++;if(watch!==null){navigator.geolocation?.clearWatch(watch);watch=null}lastFix=0;lastGpsStamp=0;filtered=null}
+function switchMode(next){stopGPS();if(auto)stopAuto("車速來源已變更，請重新啟用智慧駕駛。");mode=next;demoStart=null;detector.reset();targetKey="";speedValid=next!=="gps";$("slider").disabled=next!=="sim";$("modeLabel").textContent=next==="gps"?"GPS 車速":next==="demo"?"完整駕駛模擬":"手動模擬";$("demo").textContent=next==="demo"?"結束模擬":"一鍵完整駕駛模擬";updateUI()}
+$("sim").onclick=()=>{switchMode("sim");simLast=Date.now();sample(Number($("slider").value),simLast);$("gpsStatus").textContent="拖動滑桿後停留數秒，可觀察趨勢判定。"};
+$("slider").oninput=()=>{$("sliderValue").textContent=$("slider").value+" km/h";if(mode==="sim"){currentSpeed=Number($("slider").value);$("speed").textContent=Math.round(currentSpeed)}};
+$("demo").onclick=()=>{if(mode==="demo"){$("sim").onclick();return}switchMode("demo");demoStart=Date.now();simLast=0;sample(0,demoStart);$("gpsStatus").textContent="模擬約 53 秒：靜止 → 起步 → 加速 → 巡航 → 減速 → 靜止。需要實體控制時再啟用智慧駕駛。"};
+function demoSpeed(sec){
+ if(sec<4)return 0;
+ if(sec<10)return (sec-4)*3;
+ if(sec<20)return 18+(sec-10)*3;
+ if(sec<34)return 48;
+ if(sec<46)return Math.max(0,48-(sec-34)*4);
+ return 0;
+}
+$("gps").onclick=()=>{
+ if(!navigator.geolocation){$("gpsStatus").textContent="此瀏覽器未提供定位 API。";return}
+ switchMode("gps");const run=gpsRun;invalid("等待定位授權與速度讀值…");
+ try{watch=navigator.geolocation.watchPosition(p=>{
+  if(mode!=="gps"||run!==gpsRun)return;
+  const now=Date.now(),stamp=Math.min(now,Number(p.timestamp)||now),v=p.coords.speed,accuracy=p.coords.accuracy;
+  if(now-stamp>10000||stamp<=lastGpsStamp)return;
+  if(v===null||!Number.isFinite(v)||v<0||!Number.isFinite(accuracy)||accuracy>75){invalid("GPS 未提供可靠速度，維持最後燈效。");return}
+  const gap=lastFix?stamp-lastFix:0;lastFix=stamp;lastGpsStamp=stamp;
+  const raw=v*3.6;filtered=filtered===null||gap>10000?raw:filtered*.4+raw*.6;if(raw<1&&filtered<2)filtered=0;
+  $("gpsStatus").textContent="原始 "+Math.round(raw)+" · 平滑 "+Math.round(filtered)+" km/h · 精度約 "+Math.round(accuracy)+" m";
+  sample(filtered,stamp);if(auto)sendAuto();
+ },e=>{if(mode==="gps"&&run===gpsRun)invalid("定位失敗："+e.message)}, {enableHighAccuracy:true,maximumAge:0,timeout:15000})}
+ catch(e){invalid("無法啟用 GPS："+e.message)}
+};
+function uuid(s){s=s.trim().toLowerCase();if(/^[0-9a-f]{4}$/.test(s))return "0000"+s+"-0000-1000-8000-00805f9b34fb";if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s))return s;throw Error("無效 UUID："+s)}
+function sameUUID(a,b){try{return uuid(a)===uuid(b)}catch{return false}}
+function optional(){return [...new Set(["ffff","fe00","1800","1801","180a","180f","ffe0","ffe5","fff0","ff00",...$("extra").value.split(/[,，\s]+/).filter(Boolean)].map(uuid))]}
+function colorEntry(h){
+ const [r,g,b]=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+ let hue=0;if(d){if(max===r)hue=60*((g-b)/d%6);else if(max===g)hue=60*((b-r)/d+2);else hue=60*((r-g)/d+4)}
+ if(hue<0)hue+=360;const hs=(Math.floor(hue+1e-9)<<7)|Math.floor((max?d/max:0)*100+1e-9);
+ return [0xa1,hs>>8,hs&255,Math.floor(max*100+1e-9)];
+}
+/* E1 01 segment scenes: https://github.com/8none1/lednetwf_ble/blob/main/protocol_docs/20_scene_and_music_commands.md */
+function scenePayload(s){
+ if(![1,3,9].includes(s.mode)||![1,2,5].includes(s.direction)||![s.brightness,s.speed].every(v=>Number.isInteger(v)&&v>=1&&v<=100)||!Array.isArray(s.colors)||s.colors.length!==3||!s.colors.every(validColor))throw Error("燈效資料無效");
+ return Uint8Array.from([0xe1,1,0,s.brightness,s.mode,0,s.direction,100,s.speed,0,0xa1,0,0,0,s.colors.length,...s.colors.flatMap(colorEntry)])
+}
+function frame(payload,sequence,cmd){return Uint8Array.from([0,sequence&255,0x80,0,payload.length>>8,payload.length&255,(payload.length+1)&255,cmd,...payload])}
+function hex(data){return Array.from(data,v=>v.toString(16).padStart(2,"0").toUpperCase()).join(" ")}
+function updateUI(){
+ const ready=!!writer&&!!server?.connected&&!connecting;
+ $("scan").disabled=!bt||connecting||busy;$("disconnect").disabled=!server?.connected&&!connecting&&!reconnectTimer;
+ $("testWave").disabled=!ready||busy||auto;$("testEffect").disabled=busy||auto;$("confirmWave").disabled=!ready||busy||auto||testedMode===null||Number($("testEffect").value)!==testedMode;
+ $("startAuto").disabled=!ready||busy||auto||!verified.has(1);
+ $("stopAuto").disabled=!auto;$("cmdId").disabled=busy||auto;$("writeMethod").disabled=busy||auto;
+ $("verifiedList").textContent="已確認："+([...verified].map(x=>EFFECT_NAMES[x]).join("、")||"尚無");
+ $("liveStatus").textContent=auto?(ready?(gpsFresh()&&speedValid?"智慧駕駛啟用 · "+(transition?"平滑過渡中":"穩定運作"):"車速訊號無效 · 保留最後燈效"):"藍牙中斷 · 等待恢復"):"預覽模式 · 未啟用自動控制";
+}
+function stopAuto(reason="已停止智慧駕駛，保留上次實體燈效。"){auto=false;if(reconnectTimer!==null){clearTimeout(reconnectTimer);reconnectTimer=null}targetKey="";refreshTarget();$("writeStatus").textContent=reason;updateUI()}
+function onNotify(e){const v=e.target.value;if(v)log("RX FF02: "+hex(new Uint8Array(v.buffer,v.byteOffset,v.byteLength)))}
+function clearChannel(resetVerification=true){
+ generation++;busy=false;
+ if(notifier){notifier.removeEventListener?.("characteristicvaluechanged",onNotify);notifier=null}
+ writer=null;lastSent="";lastSendAt=0;applied=null;seq=0;testedMode=null;
+ if(resetVerification)verified.clear();
+ $("waveStatus").textContent="等待 FFFF / FF01 寫入通道";updateUI();
+}
+async function attach(live){
+ const find=n=>live.find(x=>sameUUID(x.service,"ffff")&&sameUUID(x.char.uuid,n))?.char;
+ const w=find("ff01");if(!w||!(w.properties.write||w.properties.writeWithoutResponse))throw Error("沒有可寫入的 FFFF / FF01");
+ writer=w;
+ $("waveStatus").textContent="已找到 FFFF / FF01，可測試燈效";
+ const n=find("ff02");if(n?.properties.notify&&typeof n.startNotifications==="function"){try{await n.startNotifications();if(writer===w&&server?.connected){notifier=n;n.addEventListener("characteristicvaluechanged",onNotify);log("FF02 通知已訂閱")}}catch(e){log("通知訂閱失敗："+e.message)}}
+}
+async function writePacket(ch,data){
+ const m=$("writeMethod").value,p=ch.properties;
+ if(m==="without"){if(!p.writeWithoutResponse||typeof ch.writeValueWithoutResponse!=="function")throw Error("不支援無回應寫入");return ch.writeValueWithoutResponse(data)}
+ if(m==="with"){if(!p.write||typeof ch.writeValueWithResponse!=="function")throw Error("不支援有回應寫入");return ch.writeValueWithResponse(data)}
+ if(p.write&&typeof ch.writeValueWithResponse==="function")return ch.writeValueWithResponse(data);
+ if(typeof ch.writeValue==="function")return ch.writeValue(data);
+ if(p.writeWithoutResponse&&typeof ch.writeValueWithoutResponse==="function")return ch.writeValueWithoutResponse(data);
+ throw Error("沒有可用 BLE 寫入方法");
+}
+function colorDelta(a,b){return Math.max(...a.flatMap((x,i)=>[1,3,5].map(j=>Math.abs(parseInt(x.slice(j,j+2),16)-parseInt(b[i].slice(j,j+2),16)))))}
+async function sendScene(s,manual=false){
+ if(!writer||!server?.connected||connecting||busy||(!manual&&(!auto||!speedValid||!gpsFresh())))return false;
+ if(!manual&&!verified.has(s.mode))return false;
+ const payload=scenePayload(s),cmd=Number($("cmdId").value),sig=cmd+":"+hex(payload),now=Date.now();
+ if(!manual&&(sig===lastSent||now-lastSendAt<1500))return false;
+ if(!manual&&transition&&applied&&s.mode===applied.mode&&s.direction===applied.direction&&Math.abs(s.brightness-applied.brightness)<2&&Math.abs(s.speed-applied.speed)<4&&colorDelta(s.colors,applied.colors)<9)return false;
+ const packet=frame(payload,++seq,cmd),run=generation,ch=writer;
+ busy=true;lastSendAt=now;updateUI();log("TX FF01 "+EFFECT_NAMES[s.mode]+": "+hex(packet));
+ try{
+  await writePacket(ch,packet);
+  if(run!==generation)return false;
+  lastSent=sig;applied=clone(s);
+  if(manual){testedMode=s.mode;$("writeStatus").textContent="BLE 寫入完成，請目視確認 "+EFFECT_NAMES[s.mode]+" 後按下確認。"}
+  else if(auto)$("writeStatus").textContent="已送出 "+EFFECT_NAMES[s.mode]+" · 動畫速度 "+s.speed+"%（BLE 寫入完成）";
+  return true;
+ }catch(e){
+  if(run!==generation)return false;
+  testedMode=null;stopAuto("寫入失敗，已停止自動控制："+e.message);log("TX 失敗："+e.message);return false;
+ }finally{if(run===generation){busy=false;updateUI()}}
+}
+function sendAuto(){if(!auto||!writer||!speedValid||!gpsFresh())return;refreshTarget();const s=sceneAt(Date.now());if(s)sendScene(s)}
+$("testWave").onclick=()=>{if(auto)return;testedMode=null;const c=controls(),m=Number($("testEffect").value);sendScene({mode:m,colors:cfg.idle.colors.slice(),speed:25,brightness:Math.min(c.brightness,30),direction:c.direction},true)};
+$("testEffect").onchange=()=>{testedMode=null;updateUI()};
+$("confirmWave").onclick=()=>{if(!auto&&testedMode!==null&&testedMode===Number($("testEffect").value)&&writer&&server?.connected&&!busy){verified.add(testedMode);testedMode=null;$("writeStatus").textContent="已確認 "+[...verified].map(x=>EFFECT_NAMES[x]).join("、")+"；未確認特效自動替換為波浪。";updateUI()}};
+$("startAuto").onclick=()=>{if(!writer||!server?.connected||!verified.has(1)||busy)return;auto=true;targetKey="";refreshTarget();$("writeStatus").textContent="智慧駕駛已啟用，等待有效車速及狀態變化。";updateUI();sendAuto()};
+$("stopAuto").onclick=()=>stopAuto();
+function invalidateTest(){verified.clear();testedMode=null;lastSent="";applied=null;stopAuto("藍牙設定已變更，請重新測試特效。")}
+$("cmdId").onchange=invalidateTest;$("writeMethod").onchange=invalidateTest;
+function renderDevices(){
+ const wrap=$("devices");wrap.replaceChildren();
+ for(const r of Object.values(records).sort((a,b)=>String(b.lastSeen).localeCompare(String(a.lastSeen)))){const el=document.createElement("div");el.className="device";const title=document.createElement("strong");title.textContent=r.name||"未命名設備";const note=document.createElement("small");note.textContent=new Date(r.lastSeen).toLocaleString("zh-TW");const row=document.createElement("div");row.className="row";const b=document.createElement("button");b.textContent=known.has(r.id)?"連線":"已存紀錄（請重新掃描）";b.disabled=connecting||busy||!known.has(r.id);b.onclick=()=>connect(known.get(r.id));row.append(b);el.append(title,note,row);wrap.append(el)}
+}
+function register(d){known.set(d.id,d);records[d.id]={...records[d.id],id:d.id,name:d.name||records[d.id]?.name||"未命名設備",lastSeen:new Date().toISOString()};save(key+"-devices",records);renderDevices()}
+function showRecord(){
+ const r=records[selected];$("export").disabled=!r;$("copyData").disabled=!r;$("services").replaceChildren();
+ $("connection").textContent=r?((server?.connected?"已連線 · ":"已儲存 · ")+r.name+" · "+(r.services?.length||0)+" 個服務"):"尚未連線";
+ for(const s of r?.services||[]){const el=document.createElement("div");el.className="service";const title=document.createElement("code");title.textContent=s.uuid;el.append(title);for(const ch of s.characteristics){const line=document.createElement("div");line.className="char";const cc=document.createElement("code");cc.textContent=ch.uuid;const p=document.createElement("div");p.textContent=ch.properties.join(" · ");line.append(cc,p);el.append(line)}$("services").append(el)}
+}
+function scheduleReconnect(d){
+ if(!auto||deliberate||!$("autoReconnect").checked||selected!==d.id){if(auto)stopAuto("設備離線，已停止自動控制。");return}
+ if(reconnectCount>=3){stopAuto("已嘗試 3 次重新連線，請停車後手動連線。");return}
+ if(reconnectTimer!==null)return;
+ const delay=[2000,4000,8000][reconnectCount++];
+ $("waveStatus").textContent="斷線，"+delay/1000+" 秒後嘗試重新連線（"+reconnectCount+"/3）";updateUI();
+ reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(auto&&!deliberate&&selected===d.id){if(connecting||busy){reconnectCount--;scheduleReconnect(d)}else connect(d,true)}},delay);updateUI();
+}
+async function connect(d,recover=false){
+ if(!d||connecting||busy)return;
+ if(!recover){stopAuto("重新連線，請確認波浪後啟用。");deliberate=true;if(server?.connected)server.disconnect();verified.clear();reconnectCount=0}deliberate=false;
+ clearChannel(!recover);connecting=true;selected=d.id;register(d);updateUI();$("connection").textContent="正在連線 "+records[d.id].name+"…";
+ let ok=false;
+ try{
+  server=await d.gatt.connect();
+  if(deliberate){server.disconnect();return}
+  d.addEventListener("gattserverdisconnected",()=>{
+   if(selected!==d.id||d.gatt.connected||deliberate)return;
+   clearChannel(false);showRecord();log("設備已中斷");scheduleReconnect(d);
+  },{once:true});
+  const services=await server.getPrimaryServices(),out=[],live=[];
+  for(const s of services){const entry={uuid:s.uuid,characteristics:[]};try{for(const c of await s.getCharacteristics()){entry.characteristics.push({uuid:c.uuid,properties:["read","write","writeWithoutResponse","notify","indicate"].filter(k=>c.properties[k])});live.push({service:s.uuid,char:c})}}catch(e){entry.error=e.message}out.push(entry)}
+  if(deliberate||!server.connected)throw Error("連線已中止");
+  records[d.id].services=out;save(key+"-devices",records);showRecord();await attach(live);
+  if(deliberate||!server.connected||!writer)throw Error("連線已中止");
+  ok=true;reconnectCount=0;log(recover?"重新連線成功":"探索完成，未寫入燈效");
+  if(recover&&auto){targetKey="";refreshTarget(Date.now(),true);$("writeStatus").textContent="已恢復連線；有效車速時恢復控制。"}
+ }catch(e){clearChannel(!recover);log("連線失敗："+e.message);$("connection").textContent="連線失敗："+e.message}
+ finally{connecting=false;renderDevices();updateUI();if(recover&&!ok&&!deliberate)scheduleReconnect(d);if(ok&&auto)sendAuto()}
+}
+$("scan").onclick=async()=>{try{const d=await bt.requestDevice({acceptAllDevices:true,optionalServices:optional()});await connect(d)}catch(e){log("掃描結果："+e.message)}};
+async function restore(){if(!bt?.getDevices)return;try{const ds=await bt.getDevices();for(const d of ds)register(d);log("恢復 "+ds.length+" 個已授權設備")}catch(e){log("恢復失敗："+e.message)}}
+$("restore").onclick=restore;
+$("disconnect").onclick=()=>{deliberate=true;stopAuto("已手動中斷連線。");clearChannel();if(server?.connected)server.disconnect();showRecord();updateUI()};
+$("forget").onclick=()=>{if(connecting||!confirm("清除本機設備紀錄？"))return;$("disconnect").onclick();records={};known.clear();selected=null;save(key+"-devices",records);renderDevices();showRecord()};
+function buildReport(){return JSON.stringify({version:"0.4-smart",exportedAt:new Date().toISOString(),device:records[selected],diagnostic:{verified:[...verified],source:mode,driveState:detector.state,transportType:$("cmdId").value,writeMethod:$("writeMethod").value,backgroundSince,maxTimerGapMs:maxGap,settings:controls(),profiles:cfg,log:logs.slice()}},null,2)}
+$("export").onclick=()=>{if(!records[selected])return;const u=URL.createObjectURL(new Blob([buildReport()],{type:"application/json"}));const a=document.createElement("a");a.href=u;a.download="speed-ambient-smart-diagnostic.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$("copyData").onclick=()=>{if(!records[selected])return;$("jsonText").value=buildReport();$("jsonPanel").hidden=false;$("copyStatus").textContent="亦可長按選取文字。"};
+$("copyJson").onclick=async()=>{const el=$("jsonText");try{if(!navigator.clipboard?.writeText)throw Error("no clipboard");await navigator.clipboard.writeText(el.value);$("copyStatus").textContent="已複製 JSON。"}catch{el.focus();el.select();$("copyStatus").textContent="請長按並複製文字。"}};
+function tick(now=Date.now()){
+ const gap=now-lastTick;maxGap=Math.max(maxGap,gap);if(gap>5000)log("執行間隔 "+Math.round(gap/1000)+" 秒（可能被系統暫停）");lastTick=now;
+ if(mode==="gps"&&speedValid&&!gpsFresh(now))invalid("GPS 訊號逾時，保持最後實體燈效；新訊號恢復後繼續。");
+ if(mode==="demo"&&demoStart!==null&&now-simLast>=950){const sec=(now-demoStart)/1000;simLast=now;sample(demoSpeed(sec),now);$("slider").value=Math.round(currentSpeed);$("sliderValue").textContent=Math.round(currentSpeed)+" km/h";if(sec>=53){demoStart=null;$("gpsStatus").textContent="模擬完成，保持靜止狀態。";$("demo").textContent="結束模擬"}}
+ if(mode==="sim"&&now-simLast>=950){simLast=now;sample(Number($("slider").value),now)}
+ if(speedValid)refreshTarget(now);preview(now);updateUI();if(auto)sendAuto();
+}
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden){backgroundSince=Date.now();log("進入背景：不主動停止控制");$("backgroundStatus").textContent="背景執行嘗試中，實際是否持續取決於 iOS / Bluefy。"}
+ else{const elapsed=backgroundSince?Math.round((Date.now()-backgroundSince)/1000):0;log("返回前景：背景期間 "+elapsed+" 秒");backgroundSince=null;tick();$("backgroundStatus").textContent="已回前景 · 背景 "+elapsed+" 秒 · 最長執行間隔 "+Math.round(maxGap/1000)+" 秒"}
+});
+window.addEventListener("pagehide",e=>{if(!e.persisted){deliberate=true;stopAuto("網頁已離開，停止控制");stopGPS();if(server?.connected)server.disconnect()}});
+if(!bt){$("support").textContent="不支援 Web Bluetooth。iPhone 請使用 Bluefy。";$("restore").disabled=true}else{$("support").textContent="Web Bluetooth API 可用，請掃描設備。";$("restore").disabled=!bt.getDevices;restore()}
+$("brightnessValue").textContent=$("brightness").value+"%";renderProfiles();renderDevices();showRecord();sample(0,Date.now());refreshTarget(Date.now(),true);preview();updateUI();setInterval(tick,300);
+</script></body></html>
