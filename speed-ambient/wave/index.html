@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="車內氣氛燈波浪動畫 · BLE 車速配色"><title>Speed Ambient · Wave</title>
+<style>
+:root{color-scheme:dark;--bg:#0c111c;--card:#151d2b;--border:#283449;--text:#f1f5fc;--muted:#a9b9cf;--accent:#73a8ff;--color:#368bff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Microsoft JhengHei",sans-serif}main{max-width:1060px;margin:auto;padding:28px 18px 40px}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:26px}.brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(130deg,#62a9ff,#7164f4);display:grid;place-items:center;font-size:24px}.name{font-size:22px;font-weight:800;letter-spacing:-.5px}.sub{color:var(--muted);font-size:14px}.pill{border:1px solid var(--border);border-radius:99px;padding:5px 10px;font-size:13px;color:var(--muted);white-space:nowrap}.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}.stack{display:grid;gap:16px}section{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:20px;min-width:0}h2{font-size:19px;margin:0 0 12px}h3{font-size:16px;margin:16px 0 8px}p{margin:8px 0;color:var(--muted)}.status{padding:10px 12px;background:#1d293b;border-radius:10px;font-size:14px;overflow-wrap:anywhere}.warn{color:#ffd69a}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}button,input{font:inherit}button{padding:10px 14px;border:1px solid #465a77;background:#233249;color:var(--text);border-radius:10px;cursor:pointer;font-weight:650}button.primary{background:#79aaff;color:#0c192d;border-color:#79aaff}button:disabled{opacity:.4;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:3px solid #97c0ff;outline-offset:3px}input[type=text]{width:100%;min-width:0;background:#101827;border:1px solid #3e4e66;border-radius:9px;color:var(--text);padding:10px}input[type=range]{width:100%;accent-color:#85b5ff}input[type=color]{width:34px;height:32px;padding:2px;border:0;border-radius:6px;background:transparent}.hero{text-align:center;padding:24px 15px;background:radial-gradient(ellipse at 50% 90%,color-mix(in srgb,var(--color) 21%,#151d2b),#151d2b 70%)}.dial{position:relative;margin:14px auto 0;max-width:290px}.dial svg{display:block;width:100%;height:auto}.speed{position:absolute;left:0;right:0;top:36%;font-size:70px;line-height:1;font-variant-numeric:tabular-nums;font-weight:750}.unit{display:block;font-size:15px;font-weight:500;color:var(--muted);margin-top:8px}.glow{height:9px;border-radius:20px;margin:18px 6% 12px;background:var(--color);box-shadow:0 0 20px var(--color);transition:background .5s,box-shadow .5s}.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}.device{padding:12px;border:1px solid var(--border);border-radius:12px;margin-top:8px;overflow-wrap:anywhere}.device strong{display:block}.device small,small{color:var(--muted);font-size:13px}.device .row{margin-top:8px}.service{background:#101827;border-radius:10px;margin-top:8px;padding:11px;overflow-wrap:anywhere}.service code{font-size:12px;color:#b9d2ff}.char{margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:13px}.char button{font-size:13px;padding:5px 8px}.palette{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.swatch{display:flex;justify-content:space-between;align-items:center;background:#101827;border-radius:9px;padding:8px;font-size:13px}.log{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#b3c5df;font:12px/1.5 monospace;background:#101827;border-radius:9px;padding:10px}footer{text-align:center;color:var(--muted);font-size:13px;margin-top:20px}@media(max-width:690px){.grid{grid-template-columns:1fr}main{padding:18px 12px 30px}section{padding:16px}.name{font-size:19px}.logo{width:39px;height:39px}.speed{font-size:64px}}
+input[type=number]{width:76px;padding:7px;border:1px solid #465a77;border-radius:8px;background:#101827;color:var(--text);font:inherit}select{padding:8px;border:1px solid #465a77;border-radius:8px;background:#101827;color:var(--text);font:inherit}.palette{grid-template-columns:1fr}.swatch{padding:12px;gap:8px;flex-wrap:wrap}.swatch.active{outline:2px solid var(--accent)}.colors{display:flex;align-items:center;gap:5px}.glow{background:var(--palette,var(--color))}.control-lock{border:1px solid #625038;background:#2a241c;color:#ffdb9f;padding:12px;border-radius:12px;font-size:14px}.config{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.config label{font-size:14px;color:var(--muted)}textarea{width:100%;min-height:160px;padding:10px;color:var(--text);background:#101827;border:1px solid var(--border);border-radius:9px;font:12px monospace;resize:vertical}.hero .pill{display:inline-block}.glow{height:13px} @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.waveControls{display:grid;gap:10px}.waveControls label{display:block;color:var(--muted);font-size:14px}.waveControls input[type=range]{display:block}.waveControls .status{margin:4px 0}.wavePreview{display:grid;grid-template-columns:repeat(30,1fr);gap:2px;height:18px;border-radius:9px;overflow:hidden;margin:12px 0;background:#101827}.wavePreview span{background:var(--dot,#347cf0);border-radius:2px;opacity:.75;animation:travel 3.2s ease-in-out infinite;animation-delay:calc(var(--i)*-.11s)}@keyframes travel{0%,100%{opacity:.18}50%{opacity:1}}@media(prefers-reduced-motion:reduce){.wavePreview span{animation:none;opacity:.8}}.wide{width:100%}.ok{color:#b2efc4}.steps{font-size:13px;color:var(--muted);margin:0 0 12px}.status{white-space:pre-wrap}details{margin-top:8px}</style></head>
+<body><main><header><div class="brand"><div class="logo" aria-hidden="true">✦</div><div><div class="name">Speed Ambient</div><div class="sub">波浪燈效 · 車速配色</div></div></div><span class="pill">WAVE / v0.3</span></header>
+<section style="margin-bottom:16px"><h2>藍牙設備</h2><div class="status" id="support" role="status">正在檢查瀏覽器支援…</div><p>請先關閉 ZENGGE App、靠近已通電的控制器，再開啟掃描。需由你選取設備。</p><div class="row"><button class="primary" id="scan">掃描並選擇設備</button><button id="restore">恢復已授權設備</button><button id="disconnect" disabled>中斷連線</button></div><details><summary style="margin-top:12px;color:var(--muted);cursor:pointer">進階：額外 GATT Service UUID</summary><p>瀏覽器僅能存取授權範圍內的服務，預設已列入常見 LED 服務。若知道其他 UUID，可用逗號分隔新增，並重新選擇設備。</p><input type="text" id="extra" placeholder="例如 FFE5, FFF0 或完整 UUID" aria-label="額外 GATT Service UUID"></details><div id="devices"></div></section>
+<div class="grid"><div class="stack">
+<section class="hero"><span class="pill" id="modeLabel">模擬模式</span><div class="dial"><svg viewBox="0 0 280 175" aria-hidden="true"><path d="M25 150 A115 115 0 0 1 255 150" fill="none" stroke="#34445d" stroke-width="11" stroke-linecap="round"/><path id="arc" d="M25 150 A115 115 0 0 1 255 150" fill="none" stroke="var(--color)" stroke-width="11" stroke-linecap="round" pathLength="120" stroke-dasharray="0 120"/><g fill="#a9b9cf" font-size="13"><text x="17" y="170">0</text><text x="239" y="170">120</text></g></svg><div class="speed"><span id="speed">0</span><span class="unit">km/h</span></div></div><div class="glow"></div><strong id="colorLabel">停車 · 藍色</strong><p id="liveStatus">配色預覽 · 未傳送任何燈光指令</p><div class="wavePreview" id="wavePreview" aria-hidden="true"></div><div class="status" id="waveSummary">波浪待測試 · 未送出指令</div></section>
+<section><h2>波浪燈效</h2><p class="steps">① 連線 → ② 測試波浪 → ③ 目視確認 → ④ 啟用車速連動</p><div class="waveControls"><div class="status" id="waveStatus" role="status">尚未找到 FFFF / FF01 寫入通道。</div><label for="brightness">整體亮度 <strong id="brightnessValue">30%</strong></label><input id="brightness" type="range" step="1" min="1" max="100" value="30"><label for="waveSpeed">波浪動畫速度 <strong id="waveSpeedValue">50%</strong></label><input id="waveSpeed" type="range" step="1" min="1" max="100" value="50"><div class="config"><label for="direction">流動方向</label><select id="direction"><option value="1">向右</option><option value="2">向左</option><option value="5">往返</option></select></div><button class="primary wide" id="testWave" disabled>傳送測試波浪</button><button class="wide" id="confirmWave" disabled>確認實體波浪效果正確</button><div class="row"><button class="primary" id="startAuto" disabled>啟用車速連動</button><button id="stopAuto" disabled>停止連動</button></div><p id="writeStatus" role="status">首次測試會覆寫目前的燈效為波浪；不修改韌體或 LED 數量。</p><details><summary>進階相容性測試</summary><p>只有在第一次測試沒有反應才切換封包類型，再手動測試。不可在行駛時操作。</p><div class="config"><label for="cmdId">傳輸類型</label><select id="cmdId"><option value="11">0x0B · 預設</option><option value="10">0x0A · 相容</option></select><label for="writeMethod">寫入方式</label><select id="writeMethod"><option value="auto">自動選擇</option><option value="without">無回應寫入</option><option value="with">有回應寫入</option></select></div><p>已連線不代表燈效指令已相容，仍需目視確認。此版只使用 FF01，不測試其他寫入通道。</p></details></div></section>
+<section><h2>車速與色彩</h2><div class="row"><button class="primary" id="sim">手動模擬</button><button id="gps">啟用 GPS</button></div><p id="gpsStatus" role="status">拖動滑桿預覽不同速度（車速連動啟用後才會寫入燈光）。</p><label for="slider">模擬速度 <strong id="sliderValue">0 km/h</strong></label><input id="slider" type="range" min="0" max="120" value="0"><div class="scale"><span>0</span><span>60</span><span>120 km/h</span></div><h3>車速配色設定</h3><div class="config"><label for="count">每區色數</label><select id="count"><option value="1">單色</option><option value="2">雙色</option><option value="3">三色</option></select><label for="smooth">車速濾波</label><select id="smooth"><option value="0.5">標準</option><option value="0.3">柔和</option><option value="1">即時</option></select><label for="hysteresis">防跳色</label><select id="hysteresis"><option value="0">關閉</option><option value="2">±2 km/h</option><option value="4">±4 km/h</option></select></div><p>每列的起始車速可修改；第 1 區固定 0 km/h。設定僅存於本機。</p><div class="palette" id="palette"></div><div class="row" style="margin-top:10px"><button id="apply">套用速度區間</button><button id="resetColors">恢復預設配色</button></div><p id="configStatus" role="status">配色與濾波設定自動儲存。</p><p>GPS 只在啟用後讀取速度，不儲存位置。切到背景或鎖定手機可能中斷。</p></section>
+</div><div class="stack">
+<section><h2>設備資料與 GATT</h2><div class="status" id="connection" role="status">尚未連線</div><div id="services"></div><div class="row" style="margin-top:14px"><button id="export" disabled>匯出設備 JSON</button><button id="copyData" disabled>顯示 / 複製 JSON</button><button id="forget">清除本機紀錄</button></div><div id="jsonPanel" hidden><textarea id="jsonText" readonly aria-label="設備 JSON"></textarea><button id="copyJson">複製文字</button><p id="copyStatus" role="status">亦可長按選取文字。</p></div><p>僅在按下測試或啟用連動後寫入 FF01；FF11 不使用。MAC、RSSI 和完整廣播封包不一定能取得。</p></section>
+<section><h2>診斷紀錄</h2><div class="log" id="log" role="log">等待操作…</div></section>
+</div></div><footer>本機儲存 · 無第三方資料傳輸 · 請停車後操作 · 前景使用 · 實體相容性待確認</footer></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), bt=navigator.bluetooth;
+const key="speed-ambient-wave-v03", colorKey=key+"-colors";
+function load(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){log("本機儲存失敗："+e.message)}}
+let records=load(key,{}), known=new Map(), selected=null, server=null, connecting=false;
+const defaults=["#368bff","#36d8cf","#76d96a","#e4b35a","#dc86ff","#e98187"];
+const settingsKey=key+"-settings-v2";
+const defaultThresholds=[0,10,30,50,70,90];
+const validColor=c=>typeof c==="string"&&/^#[0-9a-f]{6}$/i.test(c);
+const validThresholds=a=>Array.isArray(a)&&a.length===6&&a[0]===0&&a.every((v,i)=>Number.isInteger(v)&&v>=0&&v<=120&&(i===0||v>a[i-1]));
+function freshSettings(){return {thresholds:defaultThresholds.slice(),palettes:defaults.map((c,i)=>[c,defaults[(i+1)%6],defaults[(i+2)%6]]),count:3,smooth:0.5,hysteresis:2}}
+let cfg=freshSettings(), previous=load(settingsKey,null), legacy=load(colorKey,[]);
+if(Array.isArray(legacy)&&legacy.length===6&&legacy.every(validColor))legacy.forEach((c,i)=>cfg.palettes[i][0]=c);
+if(previous&&validThresholds(previous.thresholds)&&Array.isArray(previous.palettes)&&previous.palettes.length===6&&previous.palettes.every(a=>Array.isArray(a)&&a.length===3&&a.every(validColor))){
+  cfg={thresholds:previous.thresholds,palettes:previous.palettes,count:[1,2,3].includes(previous.count)?previous.count:3,smooth:[.3,.5,1].includes(previous.smooth)?previous.smooth:.5,hysteresis:[0,2,4].includes(previous.hysteresis)?previous.hysteresis:2};
+}
+let currentSpeed=0, watch=null, mode="sim", lastFix=0, gpsTimer=null, logs=[], filtered=null, activeBand=null, speedValid=true;
+function log(t){logs.unshift(new Date().toLocaleTimeString("zh-TW")+"  "+t);logs=logs.slice(0,80);$("log").textContent=logs.join("\n")}
+function bandFor(v,thresholds){let i=0;while(i+1<thresholds.length&&v>=thresholds[i+1])i++;return i}
+function stableBand(v,old,thresholds,margin){if(old===null)return bandFor(v,thresholds);let i=old;while(i+1<thresholds.length&&v>=thresholds[i+1]+margin)i++;while(i>0&&v<thresholds[i]-margin)i--;return i}
+function persist(){save(settingsKey,cfg);$("configStatus").textContent="設定已儲存於本機。"}
+function updatePalette(){document.documentElement.style.setProperty("--color",cfg.palettes[activeBand??0][0]);const cs=cfg.palettes[activeBand??0].slice(0,cfg.count);document.documentElement.style.setProperty("--palette",cs.length===1?cs[0]:"linear-gradient(90deg,"+cs.join(",")+")");$("colorLabel").textContent=(activeBand===null?"等待車速":rangeLabel(activeBand))+" · "+cs.join(" / ").toUpperCase();document.querySelectorAll(".swatch").forEach((el,i)=>el.classList.toggle("active",speedValid&&activeBand===i));paintWave(cs)}
+function rangeLabel(i){return cfg.thresholds[i]+(i<5?"–"+(cfg.thresholds[i+1]-1):"+")+" km/h"}
+function renderSpeed(value){currentSpeed=Math.max(0,Number(value)||0);speedValid=true;const n=Math.round(currentSpeed);activeBand=mode==="gps"?stableBand(currentSpeed,activeBand,cfg.thresholds,cfg.hysteresis):bandFor(currentSpeed,cfg.thresholds);$("speed").textContent=n;$("arc").setAttribute("stroke-dasharray",Math.min(120,n)+" 120");updatePalette();$("sliderValue").textContent=$("slider").value+" km/h";updateWaveUI()}
+function rerender(){if(speedValid){activeBand=null;renderSpeed(currentSpeed)}}
+function renderSettings(){const wrap=$("palette");wrap.replaceChildren();$("count").value=cfg.count;$("smooth").value=cfg.smooth;$("hysteresis").value=cfg.hysteresis;cfg.thresholds.forEach((v,i)=>{const a=document.createElement("div");a.className="swatch";const l=document.createElement("label");l.textContent="起始 ";const p=document.createElement("input");p.type="number";p.min=0;p.max=120;p.step=1;p.value=v;p.id="threshold"+i;p.disabled=i===0;p.setAttribute("aria-label","第 "+(i+1)+" 區起始車速");l.append(p," km/h");const grp=document.createElement("div");grp.className="colors";for(let j=0;j<cfg.count;j++){const c=document.createElement("input");c.type="color";c.value=cfg.palettes[i][j];c.setAttribute("aria-label","第 "+(i+1)+" 區顏色 "+(j+1));c.oninput=()=>{cfg.palettes[i][j]=c.value;persist();if(speedValid)updatePalette()};grp.append(c)}const r=document.createElement("small");r.textContent=rangeLabel(i);a.append(l,grp,r);wrap.append(a)});if(speedValid)updatePalette()}
+$("apply").onclick=()=>{const fields=cfg.thresholds.map((_,i)=>$("threshold"+i));const next=fields.map(x=>x.value.trim()===""?NaN:Number(x.value));if(!validThresholds(next)){$("configStatus").textContent="區間必須由小到大、不可重複，且介於 0–120 km/h。";return}cfg.thresholds=next;persist();renderSettings();rerender()};
+$("count").onchange=()=>{cfg.count=Number($("count").value);persist();renderSettings();rerender()};
+$("smooth").onchange=()=>{cfg.smooth=Number($("smooth").value);persist()};
+$("hysteresis").onchange=()=>{cfg.hysteresis=Number($("hysteresis").value);persist();rerender()};
+$("resetColors").onclick=()=>{if(!confirm("恢復預設車速區間及配色？連動啟用時將更新實體燈光。"))return;cfg=freshSettings();persist();renderSettings();rerender()};
+function stopGPS(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}clearInterval(gpsTimer);gpsTimer=null;filtered=null;activeBand=null}
+function unavailable(label,message){speedValid=false;activeBand=null;filtered=null;$("modeLabel").textContent=label;$("speed").textContent="—";$("arc").setAttribute("stroke-dasharray","0 120");$("colorLabel").textContent="無有效車速";$("gpsStatus").textContent=message;document.documentElement.style.setProperty("--color","#65718a");document.documentElement.style.setProperty("--palette","#65718a");document.querySelectorAll(".swatch").forEach(el=>el.classList.remove("active"));paintWave(["#65718a"]);updateWaveUI()}
+$("sim").onclick=()=>{stopGPS();mode="sim";$("slider").disabled=false;$("modeLabel").textContent="模擬模式";$("gpsStatus").textContent="拖動滑桿預覽不同速度。";renderSpeed($("slider").value)};
+$("slider").oninput=()=>{if(mode==="sim")renderSpeed($("slider").value)};
+$("gps").onclick=()=>{if(!navigator.geolocation){$("gpsStatus").textContent="此瀏覽器不提供定位。";return}stopGPS();mode="gps";lastFix=0;$("slider").disabled=true;unavailable("GPS · 等待定位","等待定位授權與有效速度…");watch=navigator.geolocation.watchPosition(p=>{if(mode!=="gps")return;const v=p.coords.speed;if(v===null||!Number.isFinite(v)||v<0||p.coords.accuracy>75){unavailable("GPS · 等待有效訊號","定位未回傳可靠的速度或精度不足。");return}lastFix=Date.now();const raw=v*3.6;filtered=filtered===null?raw:filtered*(1-cfg.smooth)+raw*cfg.smooth;if(raw<1&&filtered<2)filtered=0;$("modeLabel").textContent="GPS · 即時";$("gpsStatus").textContent="原始 "+Math.round(raw)+" km/h · 平滑後 "+Math.round(filtered)+" km/h · 精度約 "+Math.round(p.coords.accuracy)+" m";renderSpeed(filtered)},e=>{if(mode==="gps")unavailable("GPS · 無有效訊號","定位失敗："+e.message)}, {enableHighAccuracy:true,maximumAge:1000,timeout:15000});gpsTimer=setInterval(()=>{if(speedValid&&lastFix&&Date.now()-lastFix>10000)unavailable("GPS · 訊號逾時","暫無有效速度，停止發送車速配色指令。")},1000)};
+
+/* Segment scene E1 01, mode 1. Protocol reference:
+   https://github.com/8none1/lednetwf_ble/blob/main/protocol_docs/20_scene_and_music_commands.md
+   https://github.com/8none1/lednetwf_ble/blob/main/protocol_docs/04_connection_transport.md
+   No hardware compatibility claim: manual confirmation required. */
+let writer=null, notifier=null, tested=false, confirmed=false, auto=false, busy=false, seq=0, lastSent="", lastSendAt=0, generation=0;
+const waveKey=key+"-wave";
+function readWaveSettings(){
+  const x=load(waveKey,{});
+  const clamp=(v,f)=>Number.isInteger(v)&&v>=1&&v<=100?v:f;
+  $("brightness").value=clamp(x.brightness,30);
+  $("waveSpeed").value=clamp(x.speed,50);
+  $("direction").value=[1,2,5].includes(x.direction)?x.direction:1;
+  updateWaveLabels();
+}
+function controls(){return {brightness:Number($("brightness").value),speed:Number($("waveSpeed").value),direction:Number($("direction").value)}}
+function updateWaveLabels(){
+  $("brightnessValue").textContent=$("brightness").value+"%";
+  $("waveSpeedValue").textContent=$("waveSpeed").value+"%";
+}
+function paintWave(cs){
+  const el=$("wavePreview");
+  if(!el.children.length)for(let i=0;i<30;i++){const s=document.createElement("span");s.style.setProperty("--i",i);el.append(s)}
+  for(let i=0;i<30;i++)el.children[i].style.setProperty("--dot",cs[Math.floor(i/5)%cs.length]);
+}
+function colorEntry(hex){
+  const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
+  const [r,g,b]=rgb,max=Math.max(...rgb),min=Math.min(...rgb),d=max-min;
+  let h=0;
+  if(d){if(max===r)h=60*((g-b)/d%6);else if(max===g)h=60*((b-r)/d+2);else h=60*((r-g)/d+4)}
+  if(h<0)h+=360;
+  const hs=(Math.floor(h+1e-9)<<7)|Math.floor((max?d/max:0)*100+1e-9);
+  return [0xa1,hs>>8,hs&255,Math.floor(max*100+1e-9)];
+}
+function scenePayload(colors,settings){
+  if(!colors.length||colors.length>3||!colors.every(validColor))throw Error("配色無效");
+  const {brightness,speed,direction}=settings;
+  if(![brightness,speed].every(v=>Number.isInteger(v)&&v>=1&&v<=100)||![1,2,5].includes(direction))throw Error("波浪設定無效");
+  return Uint8Array.from([0xe1,0x01,0,brightness,1,0,direction,100,speed,0,0xa1,0,0,0,colors.length,...colors.flatMap(colorEntry)]);
+}
+function frame(payload,sequence,cmdId){
+  return Uint8Array.from([0,sequence&255,0x80,0,payload.length>>8,payload.length&255,(payload.length+1)&255,cmdId,...payload]);
+}
+function hex(data){return Array.from(data,v=>v.toString(16).padStart(2,"0").toUpperCase()).join(" ")}
+function updateWaveUI(){
+  const ready=!!writer&&!!server?.connected&&!connecting;
+  $("testWave").disabled=!ready||busy||!speedValid||auto;
+  $("confirmWave").disabled=!ready||busy||!tested||confirmed||auto;
+  $("startAuto").disabled=!ready||busy||!confirmed||auto;
+  $("stopAuto").disabled=!auto;
+  $("cmdId").disabled=busy||auto;
+  $("writeMethod").disabled=busy||auto;
+  $("waveSummary").textContent=auto?(speedValid?"波浪 · 車速連動中":"波浪 · 等待有效車速"):(confirmed?"波浪已目視確認 · 可啟用連動":tested?"測試已寫入 · 請目視確認":"波浪待測試 · 未啟用連動");
+  $("liveStatus").textContent=auto?(speedValid?"車速區間變化時更新波浪配色":"無可靠 GPS 車速 · 暫停寫入"):"配色預覽 · 未啟用自動寫入";
+}
+function stopAuto(reason="已停止車速連動，保留最後送出的燈效。"){
+  auto=false;$("writeStatus").textContent=reason;updateWaveUI();
+}
+function invalidateTest(){stopAuto("相容性設定已變更，請重新測試波浪。");tested=false;confirmed=false;lastSent="";updateWaveUI()}
+function clearWave(){
+  generation++;
+  if(notifier){notifier.removeEventListener("characteristicvaluechanged",onNotify);notifier=null}
+  writer=null;tested=false;confirmed=false;auto=false;lastSent="";seq=0;lastSendAt=0;
+  $("waveStatus").textContent="尚未找到 FFFF / FF01 寫入通道。";
+  $("writeStatus").textContent="請連線後手動測試。";updateWaveUI();
+}
+function sameUUID(a,b){try{return uuid(a)===uuid(b)}catch{return false}}
+function onNotify(e){const v=e.target.value;if(v)log("RX FF02: "+hex(new Uint8Array(v.buffer,v.byteOffset,v.byteLength)))}
+async function attachWave(live){
+  const find=n=>live.find(x=>sameUUID(x.service,"ffff")&&sameUUID(x.char.uuid,n))?.char;
+  const w=find("ff01");
+  if(!w||!(w.properties.write||w.properties.writeWithoutResponse)){
+    $("waveStatus").textContent="沒有可寫入的 FFFF / FF01。請重新掃描 IOTBT 控制器。";return;
+  }
+  writer=w;
+  $("waveStatus").textContent="已找到 FFFF / FF01。請傳送測試波浪（需設備通電且燈光開啟）。";
+  const n=find("ff02");
+  if(n?.properties.notify&&typeof n.startNotifications==="function"){
+    try{await n.startNotifications();if(writer===w&&server?.connected){notifier=n;n.addEventListener("characteristicvaluechanged",onNotify);log("FF02 通知已訂閱")}}
+    catch(e){log("FF02 訂閱失敗（仍可手動測試）："+e.message)}
+  }
+  updateWaveUI();
+}
+async function writePacket(ch,packet){
+  const method=$("writeMethod").value, props=ch.properties;
+  if(method==="without"){
+    if(!props.writeWithoutResponse||typeof ch.writeValueWithoutResponse!=="function")throw Error("瀏覽器或設備不支援無回應寫入");
+    return ch.writeValueWithoutResponse(packet);
+  }
+  if(method==="with"){
+    if(!props.write||typeof ch.writeValueWithResponse!=="function")throw Error("瀏覽器或設備不支援有回應寫入");
+    return ch.writeValueWithResponse(packet);
+  }
+  if(props.write&&typeof ch.writeValueWithResponse==="function")return ch.writeValueWithResponse(packet);
+  if(typeof ch.writeValue==="function")return ch.writeValue(packet);
+  if(props.writeWithoutResponse&&typeof ch.writeValueWithoutResponse==="function")return ch.writeValueWithoutResponse(packet);
+  throw Error("此瀏覽器沒有可用的 BLE 寫入方法");
+}
+async function sendWave(manual=false){
+  if(!writer||!server?.connected||connecting||busy||!speedValid||document.hidden||(!manual&&!auto))return;
+  const colors=cfg.palettes[activeBand??0].slice(0,cfg.count);
+  const payload=scenePayload(colors,controls()), cmd=Number($("cmdId").value);
+  const signature=cmd+":"+hex(payload);
+  if(!manual&&(signature===lastSent||Date.now()-lastSendAt<1100))return;
+  const packet=frame(payload,++seq,cmd), run=generation, channel=writer;
+  busy=true;lastSendAt=Date.now();updateWaveUI();
+  $("writeStatus").textContent="正在寫入波浪配色…";log("TX FF01 ("+packet.length+" bytes): "+hex(packet));
+  try{
+    await writePacket(channel,packet);
+    if(run!==generation)return;
+    lastSent=signature;
+    if(manual){tested=true;confirmed=false;$("writeStatus").textContent="BLE 寫入完成。請觀察燈條是否確實呈現波浪及正確顏色；有反應才按確認。"}
+    else $("writeStatus").textContent="已送出 "+rangeLabel(activeBand??0)+" 波浪配色（BLE 寫入完成）。";
+    log("TX 完成（不代表實體燈效已確認）");
+  }catch(e){
+    if(run!==generation)return;
+    tested=false;confirmed=false;stopAuto("寫入失敗，已停止連動："+e.message);
+    log("TX 失敗："+e.message);
+  }finally{busy=false;updateWaveUI()}
+}
+$("testWave").onclick=()=>sendWave(true);
+$("confirmWave").onclick=()=>{if(tested&&writer&&server?.connected&&!busy){confirmed=true;$("writeStatus").textContent="已由你確認實體波浪正常，可啟用車速連動。";updateWaveUI()}};
+$("startAuto").onclick=()=>{if(!confirmed||!writer||!server?.connected||busy)return;auto=true;$("writeStatus").textContent="連動已啟用；僅在有效車速或設定改變時寫入。";updateWaveUI();sendWave()};
+$("stopAuto").onclick=()=>stopAuto();
+$("cmdId").onchange=invalidateTest;$("writeMethod").onchange=invalidateTest;
+for(const id of ["brightness","waveSpeed","direction"])$(id).addEventListener("input",()=>{updateWaveLabels();save(waveKey,controls())});
+readWaveSettings();
+setInterval(()=>{if(auto){updateWaveUI();sendWave()}},450);
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&auto)stopAuto("頁面進入背景，已停止連動；回到頁面後請重新啟用。")});
+
+renderSettings();
+function uuid(s){s=s.trim().toLowerCase();if(/^[0-9a-f]{4}$/.test(s))return "0000"+s+"-0000-1000-8000-00805f9b34fb";if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s))return s;throw Error("無效的 UUID："+s)}
+function optional(){return [...new Set(["ffff","fe00","1800","1801","180a","180f","ffe0","ffe5","fff0","ff00","ffd0","ff10","ffb0","ffab","f000","6e400001-b5a3-f393-e0a9-e50e24dcca9e",...$("extra").value.split(/[,，\s]+/).filter(Boolean)].map(uuid))]}
+function renderDevices(){const div=$("devices");div.replaceChildren();for(const r of Object.values(records).sort((a,b)=>b.lastSeen.localeCompare(a.lastSeen))){const card=document.createElement("div");card.className="device";const title=document.createElement("strong");title.textContent=r.name||"未命名設備";const info=document.createElement("small");info.textContent="ID: "+r.id+" · "+new Date(r.lastSeen).toLocaleString("zh-TW");const row=document.createElement("div");row.className="row";const b=document.createElement("button");b.textContent=known.has(r.id)?"連線 / 檢視":"檢視已存紀錄";b.disabled=connecting;b.onclick=()=>{if(known.has(r.id))connect(known.get(r.id));else{clearWave();if(server?.connected)server.disconnect();selected=r.id;showRecord();}};row.append(b);card.append(title,info,row);div.append(card)}}
+function register(d){known.set(d.id,d);records[d.id]={...records[d.id],id:d.id,name:d.name||records[d.id]?.name||"未命名設備",lastSeen:new Date().toISOString()};save(key,records);renderDevices()}
+function showRecord(live=[]){const entry=records[selected];$("export").disabled=!entry;$("copyData").disabled=!entry;$("jsonPanel").hidden=true;$("services").replaceChildren();if(!entry){$("connection").textContent="尚未連線";return}$("connection").textContent=(server?.connected?"已連線 · ":"已儲存 · ")+entry.name+" · "+(entry.services?.length||0)+" 個可見服務";for(const svc of entry.services||[]){const box=document.createElement("div");box.className="service";const h=document.createElement("strong");h.textContent="Service";const c=document.createElement("div");const code=document.createElement("code");code.textContent=svc.uuid;c.append(code);box.append(h,c);for(const ch of svc.characteristics){const line=document.createElement("div");line.className="char";const cc=document.createElement("code");cc.textContent=ch.uuid;const props=document.createElement("div");props.textContent=ch.properties.join(" · ")||"無標示權限";line.append(cc,props);const val=document.createElement("div");val.textContent=ch.valueHex?"HEX: "+ch.valueHex:"";line.append(val);const real=live.find(x=>x.service===svc.uuid&&x.char.uuid===ch.uuid)?.char;if(real?.properties.read){const b=document.createElement("button");b.textContent="讀取";b.onclick=async()=>{b.disabled=true;try{const v=await real.readValue();ch.valueHex=[...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)].map(x=>x.toString(16).padStart(2,"0")).join(" ").toUpperCase();ch.readAt=new Date().toISOString();val.textContent="HEX: "+ch.valueHex;save(key,records);log("讀取成功："+ch.uuid)}catch(e){val.textContent="讀取失敗："+e.message;log(val.textContent)}finally{b.disabled=false}};line.append(b)}box.append(line)}$("services").append(box)}}
+async function connect(d){if(connecting||busy)return;clearWave();connecting=true;$("scan").disabled=true;renderDevices();try{if(server?.connected)server.disconnect();selected=d.id;register(d);$("connection").textContent="正在連線 "+records[d.id].name+"…";server=await d.gatt.connect();$("disconnect").disabled=false;d.addEventListener("gattserverdisconnected",()=>{if(selected===d.id&&!d.gatt.connected){clearWave();$("disconnect").disabled=true;showRecord();log("設備已中斷連線")}}, {once:true});const services=await server.getPrimaryServices();let out=[],live=[];for(const s of services){let entry={uuid:s.uuid,characteristics:[]};try{for(const c of await s.getCharacteristics()){entry.characteristics.push({uuid:c.uuid,properties:["read","write","writeWithoutResponse","notify","indicate","broadcast","authenticatedSignedWrites","reliableWrite","writableAuxiliaries"].filter(k=>c.properties[k])});live.push({service:s.uuid,char:c})}}catch(e){entry.error=e.message}out.push(entry)}records[d.id].services=out;records[d.id].lastSeen=new Date().toISOString();save(key,records);showRecord(live);log("探索完成："+out.length+" 個可見服務；未寫入燈效指令");await attachWave(live)}catch(e){$("connection").textContent="連線或探索失敗："+e.message;log($("connection").textContent);clearWave();$("export").disabled=!records[selected];$("copyData").disabled=!records[selected]}finally{connecting=false;$("scan").disabled=!bt;renderDevices();updateWaveUI()}}
+$("scan").onclick=async()=>{try{const d=await bt.requestDevice({acceptAllDevices:true,optionalServices:optional()});await connect(d)}catch(e){log("掃描／選擇結果："+e.message);$("connection").textContent=e.message}};
+async function restore(){if(!bt?.getDevices)return;try{const ds=await bt.getDevices();for(const d of ds)register(d);log("恢復 "+ds.length+" 個已授權設備")}catch(e){log("恢復失敗："+e.message)}}
+$("restore").onclick=restore;
+$("disconnect").onclick=()=>{clearWave();if(server?.connected)server.disconnect();$("disconnect").disabled=true;showRecord()};
+function buildReport(){return JSON.stringify({version:"0.3-wave",exportedAt:new Date().toISOString(),device:records[selected],diagnostic:{tested,confirmed,transportType:$("cmdId").value,writeMethod:$("writeMethod").value,wave:controls(),log:logs.slice()}},null,2)}
+$("export").onclick=()=>{if(!records[selected])return;const blob=new Blob([buildReport()],{type:"application/json"});const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="speed-ambient-wave-diagnostic.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);log("已開始匯出所選設備資料")};
+$("copyData").onclick=()=>{if(!records[selected])return;$("jsonText").value=buildReport();$("jsonPanel").hidden=false;$("copyStatus").textContent="亦可長按選取文字。"};
+$("copyJson").onclick=async()=>{const el=$("jsonText");try{if(!navigator.clipboard?.writeText)throw Error("no clipboard");await navigator.clipboard.writeText(el.value);$("copyStatus").textContent="已複製 JSON。"}catch{el.focus();el.select();$("copyStatus").textContent="請長按已選取文字並複製。"}};
+$("forget").onclick=()=>{if(connecting||!confirm("清除這個瀏覽器內的所有設備診斷紀錄？"))return;clearWave();if(server?.connected)server.disconnect();records={};known.clear();selected=null;save(key,records);renderDevices();showRecord();log("本機設備紀錄已清除；不影響系統藍牙授權")};
+if(!bt){$("support").textContent="此瀏覽器不支援 Web Bluetooth。請用 Windows Chrome／Edge 或 iPhone Bluefy 嘗試。";$("scan").disabled=true;$("restore").disabled=true}else{$("support").textContent="Web Bluetooth API 可用。";$("restore").disabled=!bt.getDevices;bt.getAvailability?.().then(v=>{$("support").textContent=v?"藍牙介面可用，請開始掃描。":"藍牙介面目前未回報可用，請確認藍牙已開啟。"}).catch(()=>{});restore()}
+renderDevices();renderSpeed(0);window.addEventListener("pagehide",()=>{stopGPS();clearWave();if(server?.connected)server.disconnect()});
+</script></body></html>
