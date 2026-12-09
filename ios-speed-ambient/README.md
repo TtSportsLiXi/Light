@@ -1,22 +1,26 @@
-# Speed Ambient 0.1.0
+# Speed Ambient 0.4.0 — Smart Drive for iPhone
 
-iPhone BLE 診斷與車速顏色預覽（繁體中文）。iOS 16 以上。
+原生 SwiftUI / Core Bluetooth / Core Location；iOS 16 以上，iPhone arm64。
+使用獨立 speed-ambient-ios 分支，不修改既有 GitHub Pages 網頁。
 
-- 啟動後自動掃描 BLE，將每個觀察到的裝置最近廣播、RSSI、時間與 iOS UUID 儲存於 App 本地。
-- 可搜尋 控制器名稱或廣播資料，或切換疑似燈具篩選。
-- 僅在使用者選擇「連線並探索服務」後，探索該裝置的 GATT Service / Characteristic UUID 和屬性。若需要，手動讀取可讀特徵值。
-- 每個裝置可以匯出 JSON，分享前請確認裝置正確。App 無網路上傳功能。
-- iOS Core Bluetooth 使用裝置 UUID，而非公開原始 MAC；裝置廣播若包含廠商資料則另行列出。
-- 車速預覽提供滑桿及 GPS 真實速度（使用中定位），不儲存定位、不發送燈光指令。
-- 本版不包含 BLE 寫入、修改控制器設定、背景車速控制。需取得控制器診斷後再加入實際控制協議。
+## 功能
+
+- BLE 掃描、選擇裝置、服務探索與本機 JSON 診斷。
+- 僅向 FFFF / FF01 傳送 E1 01 場景指令；波浪需手動測試並目視確認，流光與呼吸未驗證前以波浪替代。
+- 五種駕駛狀態：停等、起步、加速、巡航、減速。三色、動畫速度、亮度、方向與 3/5/7 秒配色過渡。
+- 完整 53 秒模擬；實際行駛使用 GPS，無可靠資訊或資料逾時即停送指令。
+- 背景定位與 bluetooth-central，須取得 iOS 權限，非保證永久背景運行。強制關閉 App 後不會繼續。藍牙失聯有限次重連。
+- 不上傳 GPS 座標或裝置資料，不修改韌體。
 
 ## 安裝
 
-下載 GitHub Actions 的 SpeedAmbient-v0.1.0-IPA 產物，解壓縮後以 Sideloadly 或同類工具簽署
-SpeedAmbient-v0.1.0-unsigned.ipa 並安裝。iOS 可能要求開啟開發者模式。
-免費個人簽署通常需要每 7 天續簽。此檔未經 Apple 簽署，不能直接點擊安裝。
+GitHub Actions 以 macOS / Xcode 產生 SpeedAmbient-v0.4.0-unsigned.ipa。
+解壓 Actions 產物後，使用 Sideloadly / AltStore 等工具以你自己的 Apple 帳號簽署、安裝。
+未簽署 IPA 不能直接安裝。依 iOS 版本和簽署方式可能需啟用開發者模式。
+請勿在 GitHub 上傳 Apple 帳號密碼、簽署憑證或 provisioning profile。
 
 ## 測試
 
-請停車操作。氣氛燈通電、先關閉 ZENGGE，打開 Speed Ambient 並允許藍牙。
-選取相符裝置，探索完成後匯出該裝置 JSON 給開發者。如找不到控制器，可依廣播與訊號強度辨識；不應連線至非本人裝置。
+停車時，關閉 ZENGGE，從藍牙頁面連線，選智慧駕駛，測試波浪 / 流光 / 呼吸並逐一確認。
+先用完整模擬，再使用 GPS。開啟定位權限，啟用智慧駕駛後測試切到背景、鎖定及重新回前景。
+控制器指令以已實測的網頁波浪實作為基礎；原生版本、新特效、背景效果須由實體裝置驗證。

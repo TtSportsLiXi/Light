@@ -40,6 +40,13 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     @Published private(set) var status = "等待藍牙"
     @Published private(set) var activeID: UUID?
     @Published private(set) var connected = false
+    @Published private(set) var writeReady = false
+    @Published private(set) var writeStatus = "等待 FFFF / FF01"
+    var onConnectionLost: ((UUID, Bool) -> Void)?
+    var onConnecting: ((UUID) -> Void)?
+    private var writeCharacteristic: CBCharacteristic?
+    private var pendingWrite: ((Bool) -> Void)?
+    private var writeTimeout: DispatchWorkItem?
     @Published private(set) var nearby: Set<UUID> = []
     @Published private(set) var storageError: String?
     private var central: CBCentralManager!
@@ -81,12 +88,15 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         scanning = false
         status = message
         nearby.removeAll()
-        if let id = activeID { update(id) { $0.discoveryStatus = message } }
+        let lostID = activeID
+        if let id = lostID { update(id) { $0.discoveryStatus = message } }
+        connected = false
+        clearWriter()
         connectionTimeout?.cancel()
         activeID = nil
-        connected = false
         pendingServices.removeAll()
         peripherals.removeAll()
+        if let id = lostID { onConnectionLost?(id, false) }
     }
 
     func beginScan() {
@@ -140,7 +150,10 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
             update(id) { $0.discoveryStatus = "請重新掃描並靠近裝置" }
             return
         }
+        stopScan()
+        clearWriter()
         peripherals[id] = peripheral
+        onConnecting?(id)
         activeID = id
         connected = false
         discoveryErrors = []
@@ -159,7 +172,9 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
             if let peripheral = self.peripherals[id] { self.central.cancelPeripheralConnection(peripheral) }
             self.activeID = nil
             self.connected = false
+            self.clearWriter()
             self.pendingServices.removeAll()
+            self.onConnectionLost?(id, false)
         }
         connectionTimeout = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
@@ -172,8 +187,10 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         update(id) { $0.discoveryStatus = "已中斷連線；探索紀錄已保留" }
         activeID = nil
         connected = false
+        clearWriter()
         pendingServices.removeAll()
         saveNow()
+        onConnectionLost?(id, true)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -198,8 +215,10 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         update(peripheral.identifier) { $0.discoveryStatus = message }
         connected = false
         activeID = nil
+        clearWriter()
         pendingServices.removeAll()
         saveNow()
+        onConnectionLost?(peripheral.identifier, false)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
@@ -223,6 +242,16 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard activeID == peripheral.identifier else { return }
         if let error { discoveryErrors.append("\(service.uuid): \(error.localizedDescription)") }
+        if service.uuid == CBUUID(string: "FFFF") {
+            for c in service.characteristics ?? [] {
+                if c.uuid == CBUUID(string: "FF01") && (c.properties.contains(.write) || c.properties.contains(.writeWithoutResponse)) {
+                    writeCharacteristic = c
+                    writeReady = true
+                    writeStatus = "已找到 FFFF / FF01，可測試燈效"
+                }
+                if c.uuid == CBUUID(string: "FF02") && c.properties.contains(.notify) { peripheral.setNotifyValue(true, for: c) }
+            }
+        }
         let items = (service.characteristics ?? []).map {
             CharacteristicRecord(uuid: $0.uuid.uuidString, properties: Self.properties($0.properties))
         }
@@ -237,6 +266,58 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
             }
         }
         if pendingServices.isEmpty { connectionTimeout?.cancel(); saveNow() }
+    }
+
+    private func clearWriter() {
+        writeReady = false
+        writeCharacteristic = nil
+        writeTimeout?.cancel()
+        writeTimeout = nil
+        let complete = pendingWrite
+        pendingWrite = nil
+        writeStatus = "等待 FFFF / FF01"
+        complete?(false)
+    }
+
+    @discardableResult
+    func sendScene(_ data: Data, completion: @escaping (Bool) -> Void) -> Bool {
+        guard connected, pendingServices.isEmpty, writeReady, pendingWrite == nil,
+              let id = activeID, let p = peripherals[id], let c = writeCharacteristic,
+              p.state == .connected, c.service?.uuid == CBUUID(string: "FFFF"),
+              c.uuid == CBUUID(string: "FF01") else { return false }
+        let type: CBCharacteristicWriteType = c.properties.contains(.write) ? .withResponse : .withoutResponse
+        guard data.count <= p.maximumWriteValueLength(for: type) else { writeStatus = "封包超過 BLE 長度限制"; return false }
+        if type == .withoutResponse && !p.canSendWriteWithoutResponse { return false }
+        if type == .withResponse {
+            pendingWrite = completion
+            let timeout = DispatchWorkItem { [weak self] in
+                guard let self, self.pendingWrite != nil else { return }
+                let callback = self.pendingWrite
+                self.pendingWrite = nil
+                self.writeReady = false
+                self.writeStatus = "寫入逾時，請重新連線"
+                callback?(false)
+            }
+            writeTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: timeout)
+        }
+        writeStatus = "TX FF01: " + Self.hex(data)
+        p.writeValue(data, for: c, type: type)
+        if type == .withoutResponse {
+            writeStatus = "指令已排入 BLE 傳送佇列，請目視確認"
+            DispatchQueue.main.async { completion(true) }
+        }
+        return true
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard activeID == peripheral.identifier, characteristic === writeCharacteristic else { return }
+        writeTimeout?.cancel()
+        writeTimeout = nil
+        let complete = pendingWrite
+        pendingWrite = nil
+        writeStatus = error.map { "寫入失敗：" + $0.localizedDescription } ?? "BLE 寫入完成，實體燈效需目視確認"
+        complete?(error == nil)
     }
 
     func readReadable(_ id: UUID) {

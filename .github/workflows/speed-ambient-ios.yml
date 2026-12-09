@@ -6,12 +6,15 @@ on:
       - 'ios-speed-ambient/**'
       - '.github/workflows/speed-ambient-ios.yml'
   workflow_dispatch:
+concurrency:
+  group: speed-ambient-ios-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Build iPhone device binary
@@ -30,11 +33,11 @@ jobs:
           cp -R "$RUNNER_TEMP/SpeedAmbientBuild/SpeedAmbient.app" "$RUNNER_TEMP/ipa/Payload/"
           /usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$RUNNER_TEMP/ipa/Payload/SpeedAmbient.app/Info.plist"
           file "$RUNNER_TEMP/ipa/Payload/SpeedAmbient.app/SpeedAmbient"
-          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/dist/SpeedAmbient-v0.1.0-unsigned.ipa" Payload)
-          unzip -t dist/SpeedAmbient-v0.1.0-unsigned.ipa
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/dist/SpeedAmbient-v0.4.0-unsigned.ipa" Payload)
+          unzip -t dist/SpeedAmbient-v0.4.0-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: SpeedAmbient-v0.1.0-IPA
-          path: dist/SpeedAmbient-v0.1.0-unsigned.ipa
+          name: SpeedAmbient-v0.4.0-IPA
+          path: dist/SpeedAmbient-v0.4.0-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
