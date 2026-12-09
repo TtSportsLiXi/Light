@@ -91,3 +91,37 @@ struct SpeedBarDeviceInfo {
         return .init(product: product, count: (1...1944).contains(count) ? count : nil, segments: segments)
     }
 }
+
+// Local per-controller settings; never copy a physical confirmation to another UUID.
+struct RememberedControl: Codable, Equatable {
+    var barMode = true
+    var count = 100
+    var countConfirmed = false
+    var reversed = false
+    var paintCompatibility = false
+    var barBrightness = 20.0
+    var paintVerified = false
+    var waveCompatibility = false
+    var verifiedEffects: Set<Int> = []
+    var autoStartGPS = false
+
+    mutating func validate() {
+        if !(1...1944).contains(count) {
+            count = 100; countConfirmed = false; paintVerified = false
+        }
+        if !countConfirmed { paintVerified = false }
+        barBrightness = barBrightness.isFinite ? min(40,max(1,barBrightness)) : 20
+        verifiedEffects = verifiedEffects.intersection([1,3,9])
+    }
+    var selectedModeVerified: Bool {
+        barMode ? (countConfirmed && paintVerified) : verifiedEffects.contains(1)
+    }
+    static func key(for id: UUID) -> String { "SpeedAmbientController06." + id.uuidString }
+}
+
+enum RememberedConnection {
+    static func migratedID(_ candidates: [UUID]) -> UUID? {
+        let ids = Set(candidates)
+        return ids.count == 1 ? ids.first : nil
+    }
+}

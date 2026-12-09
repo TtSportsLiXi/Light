@@ -42,6 +42,16 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     @Published private(set) var connected = false
     @Published private(set) var writeReady = false
     @Published private(set) var writeStatus = "等待 FFFF / FF01"
+    @Published private(set) var preferredID: UUID?
+    @Published private(set) var autoConnectEnabled = true
+    var preferredName: String? { records.first(where: { $0.id == preferredID })?.name }
+    private let preferredKey = "SpeedAmbientPreferredController06"
+    private let autoConnectKey = "SpeedAmbientAutoConnect06"
+    private var autoAttempt = false
+    private var fallbackUsed = false
+    private var fallbackID: UUID?
+    private var fallbackTimeout: DispatchWorkItem?
+    private var suppressAuto = false
     var onConnectionLost: ((UUID, Bool) -> Void)?
     var onNotification: ((Data) -> Void)?
     var onConnecting: ((UUID) -> Void)?
@@ -52,7 +62,7 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     @Published private(set) var storageError: String?
     private var central: CBCentralManager!
     private var peripherals: [UUID: CBPeripheral] = [:]
-    private var wantsScan = true
+    private var wantsScan = false
     private var saveWork: DispatchWorkItem?
     private var connectionTimeout: DispatchWorkItem?
     private var pendingServices = Set<ObjectIdentifier>()
@@ -69,6 +79,23 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
             do { records = try JSONDecoder().decode([DeviceRecord].self, from: Data(contentsOf: storageURL)) }
             catch { storageError = "讀取紀錄失敗：\(error.localizedDescription)" }
         }
+        let defaults = UserDefaults.standard
+        autoConnectEnabled = defaults.object(forKey: autoConnectKey) as? Bool ?? true
+        if let raw = defaults.string(forKey: preferredKey), let id = UUID(uuidString: raw) {
+            preferredID = id
+        } else if !defaults.bool(forKey: "SpeedAmbientControllerMigration06") {
+            let candidates = records.filter { item in
+                item.name.uppercased().hasPrefix("IOTBT") &&
+                item.services.contains(where: { service in
+                    service.uuid.uppercased() == "FFFF" &&
+                    service.characteristics.contains(where: { c in
+                        c.uuid.uppercased() == "FF01" && (c.properties.contains("Write") || c.properties.contains("Write Without Response"))
+                    })
+                })
+            }.map(\.id)
+            if let id = RememberedConnection.migratedID(candidates) { remember(id) }
+        }
+        defaults.set(true, forKey: "SpeedAmbientControllerMigration06")
         central = CBCentralManager(delegate: self, queue: nil)
     }
 
@@ -76,7 +103,11 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         switch central.state {
         case .poweredOn:
             status = "藍牙已就緒"
-            if wantsScan { beginScan() }
+            if autoConnectEnabled && !suppressAuto && preferredID != nil {
+                connectPreferred()
+            } else if wantsScan || (preferredID == nil && autoConnectEnabled && !suppressAuto) {
+                beginScan()
+            }
         case .unauthorized: resetRadio("請在設定允許藍牙權限")
         case .poweredOff: resetRadio("請開啟藍牙")
         case .unsupported: resetRadio("此裝置不支援 BLE")
@@ -87,6 +118,8 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
 
     private func resetRadio(_ message: String) {
         scanning = false
+        fallbackTimeout?.cancel(); fallbackTimeout = nil; fallbackID = nil
+        autoAttempt = false
         status = message
         nearby.removeAll()
         let lostID = activeID
@@ -100,7 +133,72 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         if let id = lostID { onConnectionLost?(id, false) }
     }
 
+    private func remember(_ id: UUID) {
+        preferredID = id
+        UserDefaults.standard.set(id.uuidString, forKey: preferredKey)
+    }
+
+    func setAutoConnect(_ enabled: Bool) {
+        autoConnectEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: autoConnectKey)
+        if enabled {
+            suppressAuto = false
+            if activeID == nil && preferredID != nil { connectPreferred() }
+        } else {
+            autoAttempt = false
+            if fallbackID != nil { stopScan() }
+        }
+    }
+
+    func forgetPreferred() {
+        guard activeID == nil else { return }
+        stopScan(); autoAttempt = false; fallbackUsed = false; suppressAuto = true
+        preferredID = nil
+        UserDefaults.standard.removeObject(forKey: preferredKey)
+        status = "已清除記憶裝置，可手動掃描選擇"
+    }
+
+    func resumePreferredIfNeeded() {
+        guard autoConnectEnabled, !suppressAuto, !scanning, activeID == nil, preferredID != nil else { return }
+        connectPreferred()
+    }
+
+    func connectPreferred() {
+        guard central.state == .poweredOn, activeID == nil, let id = preferredID else { return }
+        suppressAuto = false
+        fallbackUsed = false
+        connectInternal(id, automatic: true)
+    }
+
+    private func fallbackScan(_ id: UUID) {
+        guard activeID == nil, preferredID == id, !suppressAuto, central.state == .poweredOn else { return }
+        guard !fallbackUsed else {
+            autoAttempt = false
+            status = "記憶裝置未連線，請確認燈具通電後重試"
+            return
+        }
+        stopScan(); fallbackUsed = true; fallbackID = id
+        autoAttempt = false
+        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        scanning = true
+        status = "只尋找已記憶的燈具（12 秒）"
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.fallbackID == id else { return }
+            self.stopScan()
+            self.status = "找不到已記憶裝置；請確認通電後重試"
+        }
+        fallbackTimeout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: work)
+    }
+
+    private func autoAttemptFailed(_ id: UUID) {
+        guard autoAttempt else { return }
+        autoAttempt = false
+        fallbackScan(id)
+    }
+
     func beginScan() {
+        if fallbackID != nil { stopScan() }
         wantsScan = true
         guard central.state == .poweredOn, !scanning else { return }
         nearby.removeAll()
@@ -111,6 +209,7 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
 
     func stopScan() {
         wantsScan = false
+        fallbackTimeout?.cancel(); fallbackTimeout = nil; fallbackID = nil
         if central.state == .poweredOn { central.stopScan() }
         scanning = false
         if central.state == .poweredOn { status = "掃描已暫停" }
@@ -120,6 +219,13 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let id = peripheral.identifier
+        // A targeted fallback does not retain or connect any unrelated advertisement.
+        if let target = fallbackID, target != id { return }
+        defer {
+            if fallbackID == id && activeID == nil {
+                connectInternal(id, automatic: true)
+            }
+        }
         peripherals[id] = peripheral
         nearby.insert(id)
         let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name
@@ -146,12 +252,20 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     }
 
     func connect(_ id: UUID) {
-        guard central.state == .poweredOn else { return }
-        guard activeID == nil, let peripheral = peripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first else {
+        suppressAuto = false
+        fallbackUsed = false
+        connectInternal(id, automatic: false)
+    }
+
+    private func connectInternal(_ id: UUID, automatic: Bool) {
+        guard central.state == .poweredOn, activeID == nil else { return }
+        guard let peripheral = peripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first else {
             update(id) { $0.discoveryStatus = "請重新掃描並靠近裝置" }
+            if automatic { fallbackScan(id) }
             return
         }
         stopScan()
+        autoAttempt = automatic
         clearWriter()
         peripherals[id] = peripheral
         onConnecting?(id)
@@ -161,8 +275,9 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         pendingServices.removeAll()
         peripheral.delegate = self
         update(id) { $0.discoveryStatus = "連線中…" }
+        status = automatic ? "自動連線已記憶裝置…" : "連線中…"
         central.connect(peripheral, options: nil)
-        armTimeout(id, seconds: 15)
+        armTimeout(id, seconds: automatic ? 8 : 15)
     }
 
     private func armTimeout(_ id: UUID, seconds: Double) {
@@ -175,13 +290,17 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
             self.connected = false
             self.clearWriter()
             self.pendingServices.removeAll()
+            self.status = "連線逾時，請確認燈具通電"
             self.onConnectionLost?(id, false)
+            self.autoAttemptFailed(id)
         }
         connectionTimeout = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     func disconnect() {
+        suppressAuto = true; autoAttempt = false
+        if fallbackID != nil { stopScan() }
         guard let id = activeID else { return }
         connectionTimeout?.cancel()
         if let peripheral = peripherals[id] { central.cancelPeripheralConnection(peripheral) }
@@ -191,6 +310,7 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         clearWriter()
         pendingServices.removeAll()
         saveNow()
+        status = "已手動中斷；不會立即自動連線"
         onConnectionLost?(id, true)
     }
 
@@ -219,14 +339,16 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         clearWriter()
         pendingServices.removeAll()
         saveNow()
+        status = message
         onConnectionLost?(peripheral.identifier, false)
+        autoAttemptFailed(peripheral.identifier)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard activeID == peripheral.identifier else { return }
         if let error {
             update(peripheral.identifier) { $0.discoveryStatus = "探索失敗：\(error.localizedDescription)" }
-            connectionTimeout?.cancel()
+            if !autoAttempt { connectionTimeout?.cancel() }
             return
         }
         let services = peripheral.services ?? []
@@ -236,7 +358,7 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
             $0.inspectedAt = Date()
             $0.discoveryStatus = services.isEmpty ? "未發現服務" : "探索特徵中…"
         }
-        if services.isEmpty { connectionTimeout?.cancel(); saveNow() }
+        if services.isEmpty { if !autoAttempt { connectionTimeout?.cancel() }; saveNow() }
         for service in services { peripheral.discoverCharacteristics(nil, for: service) }
     }
 
@@ -266,7 +388,20 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
                 record.inspectedAt = Date()
             }
         }
-        if pendingServices.isEmpty { connectionTimeout?.cancel(); saveNow() }
+        if pendingServices.isEmpty {
+            if writeReady {
+                if let item = records.first(where: { $0.id == peripheral.identifier }), item.likelyLight {
+                    remember(peripheral.identifier)
+                }
+                autoAttempt = false
+                status = "已連線 · " + (records.first(where: { $0.id == peripheral.identifier })?.name ?? "燈具")
+                connectionTimeout?.cancel()
+            } else if !autoAttempt {
+                connectionTimeout?.cancel()
+                status = "已連線，未找到支援的控制特徵"
+            }
+            saveNow()
+        }
     }
 
     private func clearWriter() {
@@ -358,7 +493,7 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
 
     private func prune() {
         guard records.count > 150 else { return }
-        let removable = records.filter { $0.services.isEmpty && $0.id != activeID && !$0.likelyLight }
+        let removable = records.filter { $0.services.isEmpty && $0.id != activeID && $0.id != preferredID && !$0.likelyLight }
             .sorted { $0.lastSeen < $1.lastSeen }
         let remove = Set(removable.prefix(records.count - 150).map(\.id))
         records.removeAll { remove.contains($0.id) }

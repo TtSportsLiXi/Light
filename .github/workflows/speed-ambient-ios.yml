@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Test speed bar and BLE packet format
+      - name: Test speed bar, BLE packet format and saved settings
         run: |
           swiftc ios-speed-ambient/SpeedAmbient/SpeedBar.swift ios-speed-ambient/Tests/main.swift -o "$RUNNER_TEMP/speed-bar-tests"
           "$RUNNER_TEMP/speed-bar-tests"
@@ -37,11 +37,11 @@ jobs:
           cp -R "$RUNNER_TEMP/SpeedAmbientBuild/SpeedAmbient.app" "$RUNNER_TEMP/ipa/Payload/"
           /usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$RUNNER_TEMP/ipa/Payload/SpeedAmbient.app/Info.plist"
           file "$RUNNER_TEMP/ipa/Payload/SpeedAmbient.app/SpeedAmbient"
-          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/dist/SpeedAmbient-v0.5.0-unsigned.ipa" Payload)
-          unzip -t dist/SpeedAmbient-v0.5.0-unsigned.ipa
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/dist/SpeedAmbient-v0.6.0-unsigned.ipa" Payload)
+          unzip -t dist/SpeedAmbient-v0.6.0-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: SpeedAmbient-v0.5.0-IPA
-          path: dist/SpeedAmbient-v0.5.0-unsigned.ipa
+          name: SpeedAmbient-v0.6.0-IPA
+          path: dist/SpeedAmbient-v0.6.0-unsigned.ipa
           if-no-files-found: error
           retention-days: 30

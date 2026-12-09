@@ -14,18 +14,19 @@ struct SpeedAmbientApp: App {
         _drive = StateObject(wrappedValue: SmartDrive(scanner: scanner))
     }
     @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedTab = 1
     var body: some Scene {
         WindowGroup {
-            TabView {
+            TabView(selection: $selectedTab) {
                 DeviceList(scanner: scanner)
-                    .tabItem { Label("藍牙裝置", systemImage: "antenna.radiowaves.left.and.right") }
+                    .tabItem { Label("藍牙裝置", systemImage: "antenna.radiowaves.left.and.right") }.tag(0)
                 SmartDriveView(model: drive, scanner: scanner)
-                    .tabItem { Label("智慧駕駛", systemImage: "speedometer") }
+                    .tabItem { Label("智慧駕駛", systemImage: "speedometer") }.tag(1)
             }
             .preferredColorScheme(.dark)
             .tint(Color(red: 0.34, green: 0.78, blue: 1))
             .onChange(of: scenePhase) { phase in
-                if phase != .active { scanner.saveNow() }
+                if phase != .active { scanner.saveNow() } else { scanner.resumePreferredIfNeeded() }
                 drive.phaseChanged(phase)
             }
         }
@@ -73,7 +74,19 @@ struct DeviceList: View {
                     }.padding(.vertical, 6)
                     Toggle("僅顯示疑似燈具", isOn: $onlyLights)
                 } footer: {
-                    Text("開啟後自動掃描，紀錄保存在手機。僅連接你選擇的裝置。燈效由智慧駕駛頁面手動確認後啟用。")
+                    Text("首次設定或更換裝置才需手動掃描。")
+                }
+                Section("記憶裝置") {
+                    LabeledContent("上次控制器", value: scanner.preferredName ?? (scanner.preferredID == nil ? "未設定" : "已記憶 UUID"))
+                    Toggle("開啟 App 自動連線",isOn:Binding(get:{scanner.autoConnectEnabled},set:{scanner.setAutoConnect($0)}))
+                    Button("連線記憶裝置") { scanner.connectPreferred() }
+                        .disabled(scanner.preferredID == nil || scanner.activeID != nil)
+                    if scanner.activeID != nil {
+                        Button("中斷目前連線",role:.destructive) { scanner.disconnect() }
+                    } else if scanner.preferredID != nil {
+                        Button("清除記憶裝置",role:.destructive) { scanner.forgetPreferred() }
+                    }
+                    Text("只連線已確認的裝置 UUID；無法直接連線才短暫尋找同一裝置。").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("裝置清單") {
                     if filtered.isEmpty {
@@ -335,6 +348,11 @@ struct DriveDetector {
 final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
     enum Source: String { case manual, gps, demo }
     @Published var barMode = true
+    @Published private(set) var autoStartGPS = false
+    private var autoStartPending = false
+    var selectedModeVerified: Bool {
+        barMode ? (barVerified && barCountConfirmed && barTarget) : verified.contains(.wave)
+    }
     @Published var barCount = 100
     @Published private(set) var barCountConfirmed = false
     @Published var barReverse = false
@@ -433,15 +451,15 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         scanner.onConnecting = { [weak self] id in
             guard let self else { return }
             if self.device != id {
-                self.stop("選擇新裝置，請重新確認波浪")
+                self.saveControl()
+                self.stop("正在連線控制器")
                 self.generation += 1; self.writing = false
-                self.device = id; self.verified.removeAll(); self.tested = nil
+                self.device = id; self.tested = nil
                 self.lastPayload = nil; self.lastApplied = nil; self.sequence = 0
-                self.barCount = 100; self.barCountConfirmed = false
-                self.barInfo = "請讀取 LED 數量或手動確認"
-                self.invalidateBarTest()
                 self.barQueryDeadline = nil
+                self.restoreControl(id)
             }
+            if !self.running { self.autoStartPending = self.autoStartGPS }
         }
         scanner.onNotification = { [weak self] data in self?.handleBarInfo(data) }
         scanner.onConnectionLost = { [weak self] id, manual in self?.disconnected(id, manual: manual) }
@@ -449,18 +467,90 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         RunLoop.main.add(t, forMode: .common); timer = t
         sample(0, at: Date())
     }
+    private func restoreControl(_ id: UUID) {
+        var x = RememberedControl()
+        if let data = UserDefaults.standard.data(forKey: RememberedControl.key(for:id)),
+           let saved = try? JSONDecoder().decode(RememberedControl.self, from:data) { x = saved }
+        x.validate()
+        barMode = x.barMode; barCount = x.count; barCountConfirmed = x.countConfirmed
+        barReverse = x.reversed; barBrightness = x.barBrightness
+        barCompatibility = x.paintCompatibility; compatibility = x.waveCompatibility
+        barVerified = x.paintVerified
+        verified = Set(x.verifiedEffects.compactMap { DriveEffect(rawValue:$0) })
+        barTestSpeeds.removeAll(); barShrinkTested = false
+        barPreviousTest = nil; barLast = nil
+        autoStartGPS = x.autoStartGPS && x.selectedModeVerified
+        barInfo = x.countConfirmed ? "已記憶 \(x.count) 個像素" : "請讀取 LED 數量或手動確認"
+        status = x.selectedModeVerified ? "已載入此裝置的確認設定" : "首次使用此裝置，請停車確認燈效"
+    }
+
+    private func saveControl() {
+        guard let id = device else { return }
+        var x = RememberedControl(barMode:barMode,count:barCount,countConfirmed:barCountConfirmed,
+            reversed:barReverse,paintCompatibility:barCompatibility,barBrightness:barBrightness,
+            paintVerified:barVerified,waveCompatibility:compatibility,
+            verifiedEffects:Set(verified.map(\.rawValue)),autoStartGPS:autoStartGPS)
+        x.validate()
+        if let data = try? JSONEncoder().encode(x) {
+            UserDefaults.standard.set(data, forKey:RememberedControl.key(for:id))
+        }
+    }
+
+    func setAutoStartGPS(_ enabled: Bool) {
+        // This is an explicit opt-in; never restore a manual or demo speed as a real driving session.
+        guard !enabled || (scanner.transportReady && scanner.activeID == device && selectedModeVerified) else { return }
+        autoStartGPS = enabled
+        autoStartPending = false
+        saveControl()
+    }
+    private func tryAutoStart() {
+        guard autoStartPending, autoStartGPS, !running, !writing,
+              scanner.transportReady, scanner.activeID == device,
+              selectedModeVerified,
+              UIApplication.shared.applicationState == .active else { return }
+        autoStartPending = false
+        choose(.gps)
+        start()
+    }
+    func stopByUser() {
+        autoStartGPS = false; autoStartPending = false; saveControl()
+        stop()
+    }
+    func setBarReverse(_ value: Bool) {
+        guard !running, !writing, barReverse != value else { return }
+        barReverse = value; invalidateBarTest()
+    }
+    func setBarCompatibility(_ value: Bool) {
+        guard !running, !writing, barCompatibility != value else { return }
+        barCompatibility = value; invalidateBarTest()
+    }
+    func setCompatibility(_ value: Bool) {
+        guard !running, !writing, compatibility != value else { return }
+        compatibility = value; changeCompatibility()
+    }
+    func setBarBrightness(_ value: Double) {
+        barBrightness = value
+        saveControl()
+    }
+
     func persist() {
         let x = Settings(profiles:profiles, brightness:brightness, direction:direction, fade:fadeSeconds, reconnect:reconnect, compatibility:compatibility)
         if let data = try? JSONEncoder().encode(x) { UserDefaults.standard.set(data, forKey: settingsKey) }
+        saveControl()
     }
     func setMode(_ bar: Bool) {
         guard !running, !writing else { return }
         barMode = bar; barLast = nil; lastPayload = nil
-        status = bar ? "讀取 LED 數量，停車測試進度燈後啟用" : "先測試並確認原本的波浪燈效"
+        autoStartPending = false
+        status = selectedModeVerified ? "已載入確認設定，可直接啟用" :
+            (bar ? "讀取 LED 數量，停車測試進度燈後啟用" : "先測試並確認原本的波浪燈效")
+        saveControl()
     }
     func invalidateBarTest() {
         barVerified = false; barTestSpeeds.removeAll(); barShrinkTested = false
         barPreviousTest = nil; barLast = nil
+        autoStartPending = false
+        saveControl()
     }
     func changeBarCount(_ value: Int) {
         let n = max(1,min(1944,value))
@@ -470,6 +560,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard !running, !writing, barTarget else { return }
         barCountConfirmed = true; barQueryDeadline = nil
         barInfo = "手動確認：每段 \(barCount) 個可控制像素"
+        saveControl()
     }
     func readBarCount() {
         guard !running, !writing, barTarget, scanner.transportReady else { return }
@@ -506,19 +597,20 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
             barCountConfirmed = false; invalidateBarTest()
             barInfo = "產品 ID \(info.product) · 無法確認像素數，請依原 App 設定輸入"
         }
+        saveControl()
     }
     func testBar(_ kmh: Int) {
         guard barMode, !running, !writing, scanner.transportReady, barTarget, barCountConfirmed else { return }
         barQueryDeadline = nil
         if source != .manual { choose(.manual) }
         simulated = Double(kmh); sample(simulated,at:Date())
-        barVerified = false
+        barVerified = false; autoStartPending = false; saveControl()
         transmitBar(barFrame, manualSpeed: kmh)
     }
     func confirmBarTest() {
         guard canConfirmBar, barTarget, scanner.transportReady else { return }
-        barVerified = true
-        status = "已目視確認進度燈；選 GPS 後啟用，或用手動滑桿實體模擬"
+        barVerified = true; saveControl()
+        status = "已記憶實體進度燈確認結果；選 GPS 後啟用"
     }
     private func transmitBar(_ frame: SpeedBarFrame, manualSpeed: Int? = nil) {
         guard !writing, scanner.transportReady, barTarget else { return }
@@ -569,11 +661,11 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         next(0)
     }
     func resetProfiles() { profiles = DriveProfile.defaults; persist(); lastTarget = nil }
-    func changeCompatibility() { if running { stop("停止後重新測試傳輸類型") }; tested = nil; verified.removeAll(); lastPayload = nil; persist() }
+    func changeCompatibility() { if running { stop("停止後重新測試傳輸類型") }; autoStartPending = false; tested = nil; verified.removeAll(); lastPayload = nil; persist() }
     func phaseChanged(_ phase: ScenePhase) {
         if phase == .background {
             backgroundStatus = running && source == .gps ? "已進入背景；定位與 BLE 持續嘗試運作" : "背景：未啟用 GPS 實體控制"
-            scanner.saveNow()
+            scanner.saveNow(); saveControl()
         } else if phase == .active {
             backgroundStatus = "已回前景；若 GPS 訊號過期會保留最後燈效"
             tick()
@@ -615,6 +707,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         gpsStatus = message
     }
     private func choose(_ next: Source) {
+        autoStartPending = false
         if running { stop("車速來源已變更，請重新啟用智慧駕駛") }
         location.stopUpdatingLocation()
         location.allowsBackgroundLocationUpdates = false
@@ -627,8 +720,8 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
             sample(simulated, at: Date())
         }
     }
-    func manual() { choose(.manual) }
-    func demo() { choose(source == .demo ? .manual : .demo) }
+    func manual() { setAutoStartGPS(false); choose(.manual) }
+    func demo() { setAutoStartGPS(false); choose(source == .demo ? .manual : .demo) }
     func gps() { choose(.gps) }
     func requestBackgroundPermission() { location.requestAlwaysAuthorization() }
     private func applyAuth() {
@@ -694,8 +787,9 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
             sample(simulated, at:now)
         }
         if speed != nil { refresh(now) }
+        tryAutoStart()
         if running { sendAuto() }
-        if scanner.writeReady && reconnectCount > 0 { reconnectCount = 0; status = "BLE 已重新連線；依有效車速恢復控制" }
+        if scanner.transportReady && reconnectCount > 0 { reconnectCount = 0; status = "BLE 已重新連線；依有效車速恢復控制" }
     }
     func test() {
         guard !barMode, !running, !writing, scanner.writeReady else { return }
@@ -707,12 +801,13 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     func confirmTest() {
         guard !running, !writing, scanner.writeReady, tested == testEffect else { return }
-        verified.insert(testEffect); tested = nil
+        verified.insert(testEffect); tested = nil; saveControl()
         status = "已確認 \(testEffect.title)；未確認特效以波浪替代"
     }
     func start() {
         guard !running, !writing, scanner.transportReady,
               barMode ? (barVerified && barCountConfirmed && barTarget) : verified.contains(.wave) else { return }
+        autoStartPending = false
         barLast = nil; lastPayload = nil
         running = true; lastTarget = nil; reconnectCount = 0
         status = "智慧駕駛已啟用；GPS 過期時保留最後燈效"
@@ -720,6 +815,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         refresh(Date()); sendAuto()
     }
     func stop(_ message: String = "已停止智慧駕駛，維持最後燈效") {
+        autoStartPending = false
         running = false; reconnectWork?.cancel(); reconnectWork = nil; reconnectCount = 0
         location.allowsBackgroundLocationUpdates = false
         barLast = nil; lastTarget = nil; status = message
@@ -729,9 +825,9 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         generation += 1; writing = false; lastPayload = nil; sequence = 0; tested = nil
         barLast = nil; barQueryDeadline = nil
         if manual {
-            stop("已手動斷線"); verified.removeAll(); invalidateBarTest(); lastApplied = nil; return
+            stop("已手動斷線；已確認設定仍保留"); lastApplied = nil; return
         }
-        guard running, reconnect else { stop("裝置離線；請重新連線"); verified.removeAll(); invalidateBarTest(); return }
+        guard running, reconnect else { stop("裝置離線；確認設定仍保留"); return }
         scheduleReconnect(id)
     }
     private func scheduleReconnect(_ id: UUID) {
@@ -778,7 +874,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
             guard let self, self.generation == g else { return }
             self.writing = false
             if !ok {
-                if self.scanner.connected { self.verified.removeAll(); self.tested = nil; self.stop("BLE 寫入失敗，請確認連線並重新測試") }
+                if self.scanner.connected { self.verified.removeAll(); self.tested = nil; self.saveControl(); self.stop("BLE 寫入失敗，請確認連線並重新測試") }
                 return
             }
             self.lastApplied = scene; self.lastPayload = scene.payload
@@ -799,6 +895,18 @@ struct SmartDriveView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("快速連線") {
+                    LabeledContent("記憶裝置",value:scanner.preferredName ?? (scanner.preferredID == nil ? "未設定" : "已記憶"))
+                    Text(scanner.status).font(.callout).foregroundStyle(scanner.transportReady ? Color.green : Color.secondary)
+                    if scanner.activeID == nil && scanner.preferredID != nil {
+                        Button("重新連線記憶裝置") { scanner.connectPreferred() }
+                    }
+                    Toggle("開啟 App 自動連線",isOn:Binding(get:{scanner.autoConnectEnabled},set:{scanner.setAutoConnect($0)}))
+                    Toggle("連線後自動啟用 GPS 燈效",isOn:Binding(get:{model.autoStartGPS},set:{model.setAutoStartGPS($0)}))
+                        .disabled(!model.autoStartGPS && (!scanner.transportReady || !model.selectedModeVerified))
+                    Text("同一裝置完成實體確認後，可選擇自動啟用 GPS；預設不自動啟用。按停止會關閉此設定。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Section("燈光模式") {
                     Picker("模式", selection: Binding(get: { model.barMode }, set: { model.setMode($0) })) {
                         Text("車速進度燈").tag(true)
@@ -848,8 +956,8 @@ struct SmartDriveView: View {
                         }.disabled(model.running || model.writing)
                         Button(model.barCountConfirmed ? "像素數已確認" : "確認手動輸入的像素數") { model.confirmBarCount() }
                             .disabled(model.barCountConfirmed || !model.barTarget || model.running || model.writing)
-                        Toggle("反向點亮",isOn:$model.barReverse).disabled(model.running || model.writing)
-                        Toggle("相容指令 0x0B（預設 0x0A）",isOn:$model.barCompatibility).disabled(model.running || model.writing)
+                        Toggle("反向點亮",isOn:Binding(get:{model.barReverse},set:{model.setBarReverse($0)})).disabled(model.running || model.writing)
+                        Toggle("相容指令 0x0B（預設 0x0A）",isOn:Binding(get:{model.barCompatibility},set:{model.setBarCompatibility($0)})).disabled(model.running || model.writing)
                         VStack(alignment:.leading,spacing:8) {
                             Text("停車實測 · 20 → 60 → 100 → 20 → 0").font(.subheadline.bold())
                             HStack {
@@ -881,7 +989,7 @@ struct SmartDriveView: View {
                         .font(.caption)
                     }
                     Button(model.running ? "停止智慧駕駛" : (model.barMode ? "啟用車速進度燈" : "啟用智慧駕駛")) {
-                        if model.running { model.stop() } else { model.start() }
+                        if model.running { model.stopByUser() } else { model.start() }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.running && (!scanner.transportReady || model.writing ||
@@ -889,7 +997,7 @@ struct SmartDriveView: View {
                     Text(model.status).font(.footnote)
                     Toggle("斷線自動重連",isOn:$model.reconnect)
                     if !model.barMode {
-                        Toggle("相容傳輸類型 0x0A",isOn:$model.compatibility).disabled(model.running || model.writing)
+                        Toggle("相容傳輸類型 0x0A",isOn:Binding(get:{model.compatibility},set:{model.setCompatibility($0)})).disabled(model.running || model.writing)
                         Text("只寫入 FFFF / FF01。波浪需先確認；流光與呼吸未確認前會以波浪替代。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -907,13 +1015,13 @@ struct SmartDriveView: View {
                     Text(model.gpsStatus).font(.caption)
                     Button("申請背景定位權限") { model.requestBackgroundPermission() }
                     Text(model.backgroundStatus).font(.caption)
-                    Text("GPS 只在使用者選擇後讀取速度，不儲存位置。背景運作仍受 iOS 權限、系統及強制結束 App 影響。請停車設定。")
+                    Text("GPS 只在使用者選擇或明確啟用自動 GPS 後讀取速度，不儲存位置。背景運作仍受 iOS 權限、系統及強制結束 App 影響。請停車設定。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if model.barMode {
                     Section("進度燈設定") {
                         Text("亮度 \(Int(model.barBrightness))%")
-                        Slider(value:$model.barBrightness,in:1...40,step:1)
+                        Slider(value:Binding(get:{model.barBrightness},set:{model.setBarBrightness($0)}),in:1...40,step:1)
                         Text("藍 0–40%、綠 40–60%、黃 60–80%、紅 80–100%。不閃爍，100 km/h 滿格，不是測速儀表。GPS 無效時保留最後燈效。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -948,21 +1056,18 @@ struct SmartDriveView: View {
                 }
                 Section {
                     if !model.barMode { Button("恢復智慧駕駛預設",role:.destructive) { showReset = true } }
-                    Text("Speed Ambient 0.5.0 · 原生 iOS").font(.caption).foregroundStyle(.secondary)
+                    Text("Speed Ambient 0.6.0 · 原生 iOS").font(.caption).foregroundStyle(.secondary)
                 }
             }.navigationTitle("Smart Drive")
                 .confirmationDialog("恢復五種駕駛狀態的預設？",isPresented:$showReset,titleVisibility:.visible) {
                     Button("恢復",role:.destructive) { model.resetProfiles() }
                     Button("取消",role:.cancel) {}
                 }
-                .onChange(of:model.barReverse) { _ in model.invalidateBarTest() }
-                .onChange(of:model.barCompatibility) { _ in model.invalidateBarTest() }
                 .onChange(of:model.profiles) { _ in model.persist() }
                 .onChange(of:model.brightness) { _ in model.persist() }
                 .onChange(of:model.direction) { _ in model.persist() }
                 .onChange(of:model.fadeSeconds) { _ in model.persist() }
                 .onChange(of:model.reconnect) { _ in model.persist() }
-                .onChange(of:model.compatibility) { _ in model.changeCompatibility() }
         }
     }
 }
