@@ -6,14 +6,16 @@
  objects = {
   A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A20000000000000000000001; };
   A10000000000000000000002 = {isa = PBXBuildFile; fileRef = A20000000000000000000002; };
+  A10000000000000000000005 = {isa = PBXBuildFile; fileRef = A20000000000000000000005; };
+  A20000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedBar.swift; sourceTree = "<group>"; };
   A20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
   A20000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedAmbientApp.swift; sourceTree = "<group>"; };
   A20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
   A20000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpeedAmbient.app; sourceTree = BUILT_PRODUCTS_DIR; };
   A30000000000000000000001 = {isa = PBXGroup; children = (A30000000000000000000002,A30000000000000000000003); sourceTree = "<group>"; };
-  A30000000000000000000002 = {isa = PBXGroup; children = (A20000000000000000000001,A20000000000000000000002,A20000000000000000000003); path = SpeedAmbient; sourceTree = "<group>"; };
+  A30000000000000000000002 = {isa = PBXGroup; children = (A20000000000000000000001,A20000000000000000000002,A20000000000000000000003,A20000000000000000000005); path = SpeedAmbient; sourceTree = "<group>"; };
   A30000000000000000000003 = {isa = PBXGroup; children = (A20000000000000000000004); name = Products; sourceTree = "<group>"; };
-  A40000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001,A10000000000000000000002); runOnlyForDeploymentPostprocessing = 0; };
+  A40000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001,A10000000000000000000002,A10000000000000000000005); runOnlyForDeploymentPostprocessing = 0; };
   A40000000000000000000002 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
   A40000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
   A50000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = A80000000000000000000002; buildPhases = (A40000000000000000000001,A40000000000000000000002,A40000000000000000000003); buildRules = (); dependencies = (); name = SpeedAmbient; productName = SpeedAmbient; productReference = A20000000000000000000004; productType = "com.apple.product-type.application"; };

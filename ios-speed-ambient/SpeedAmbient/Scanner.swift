@@ -43,6 +43,7 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     @Published private(set) var writeReady = false
     @Published private(set) var writeStatus = "等待 FFFF / FF01"
     var onConnectionLost: ((UUID, Bool) -> Void)?
+    var onNotification: ((Data) -> Void)?
     var onConnecting: ((UUID) -> Void)?
     private var writeCharacteristic: CBCharacteristic?
     private var pendingWrite: ((Bool) -> Void)?
@@ -279,6 +280,12 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         complete?(false)
     }
 
+    var transportReady: Bool { writeReady && pendingServices.isEmpty && connected }
+    var maximumPacketLength: Int {
+        guard let id = activeID, let p = peripherals[id], let c = writeCharacteristic else { return 0 }
+        return p.maximumWriteValueLength(for: c.properties.contains(.write) ? .withResponse : .withoutResponse)
+    }
+
     @discardableResult
     func sendScene(_ data: Data, completion: @escaping (Bool) -> Void) -> Bool {
         guard connected, pendingServices.isEmpty, writeReady, pendingWrite == nil,
@@ -331,6 +338,10 @@ final class Scanner: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard activeID == peripheral.identifier, let service = characteristic.service else { return }
+        if error == nil, service.uuid == CBUUID(string: "FFFF"),
+           characteristic.uuid == CBUUID(string: "FF02"), let value = characteristic.value {
+            onNotification?(value)
+        }
         update(peripheral.identifier) { record in
             guard let s = record.services.firstIndex(where: { $0.uuid == service.uuid.uuidString }),
                   let c = record.services[s].characteristics.firstIndex(where: { $0.uuid == characteristic.uuid.uuidString }) else { return }
