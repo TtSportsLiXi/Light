@@ -362,19 +362,30 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var barTestSpeeds = Set<Int>()
     @Published private(set) var barShrinkTested = false
     @Published private(set) var barInfo = "尚未讀取 LED 數量"
-    private var barLast: SpeedBarFrame?
+    @Published private(set) var barColorSpan = 60
+    @Published private(set) var barLengths: [Int] = []
+    @Published private(set) var barAnimatedSpeed = 0.0
+    private var barAnimationAt = Date()
+    private var barLast: SmoothBarFrame?
     private var barPreviousTest: Int?
     private var barQueryDeadline: Date?
     var barTarget: Bool {
         guard let id = scanner.activeID, let record = scanner.records.first(where: { $0.id == id }) else { return false }
         return record.name.uppercased().hasPrefix("IOTBT")
     }
-    var barFrame: SpeedBarFrame {
-        SpeedBarFrame(count:barCount, speed:speed ?? 0, maximum:100,
-                      brightness:Int(barBrightness), reversed:barReverse)
+    var barFrame: SmoothBarFrame {
+        SmoothBarFrame(count:barCount,speed:barAnimatedSpeed,brightness:Int(barBrightness),
+                       reversed:barReverse,colorSpan:barColorSpan,independentLengths:barLengths)
+    }
+    private func advanceBar(_ now: Date) {
+        let dt = now.timeIntervalSince(barAnimationAt)
+        barAnimationAt = now
+        guard barMode, fresh, let speed else { return }
+        let next = BarMotion.step(current:barAnimatedSpeed,target:speed,elapsed:dt)
+        if next != barAnimatedSpeed { barAnimatedSpeed = next }
     }
     var canConfirmBar: Bool {
-        !running && !writing && barCountConfirmed && barTestSpeeds.contains(100) &&
+        !running && !writing && barCountConfirmed && barTestSpeeds.contains(100) && barTestSpeeds.contains(0) &&
         barTestSpeeds.contains(where: { $0 >= 20 && $0 <= 60 }) && barShrinkTested
     }
     @Published var profiles = DriveProfile.defaults
@@ -463,7 +474,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         scanner.onNotification = { [weak self] data in self?.handleBarInfo(data) }
         scanner.onConnectionLost = { [weak self] id, manual in self?.disconnected(id, manual: manual) }
-        let t = Timer(timeInterval: 0.35, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 0.10, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common); timer = t
         sample(0, at: Date())
     }
@@ -475,13 +486,19 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         barMode = x.barMode; barCount = x.count; barCountConfirmed = x.countConfirmed
         barReverse = x.reversed; barBrightness = x.barBrightness
         barCompatibility = x.paintCompatibility; compatibility = x.waveCompatibility
-        barVerified = x.paintVerified
+        barColorSpan = x.colorSpan ?? max(1,Int(Double(x.count)*0.60))
+        barLengths = x.independentLengths ?? []
+        // Keep the remembered device and pixel count; validate the new
+        // multi-colour renderer once while parked before enabling auto GPS.
+        barVerified = x.paintVerified && x.smoothVersion == 7
         verified = Set(x.verifiedEffects.compactMap { DriveEffect(rawValue:$0) })
         barTestSpeeds.removeAll(); barShrinkTested = false
         barPreviousTest = nil; barLast = nil
-        autoStartGPS = x.autoStartGPS && x.selectedModeVerified
+        barAnimatedSpeed = 0; barAnimationAt = Date()
+        let storedModeVerified = barMode ? (barVerified && barCountConfirmed) : verified.contains(.wave)
+        autoStartGPS = x.autoStartGPS && storedModeVerified
         barInfo = x.countConfirmed ? "已記憶 \(x.count) 個像素" : "請讀取 LED 數量或手動確認"
-        status = x.selectedModeVerified ? "已載入此裝置的確認設定" : "首次使用此裝置，請停車確認燈效"
+        status = storedModeVerified ? "已載入此裝置的確認設定" : "請停車確認新版柔和漸層及完整熄滅"
     }
 
     private func saveControl() {
@@ -489,7 +506,8 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         var x = RememberedControl(barMode:barMode,count:barCount,countConfirmed:barCountConfirmed,
             reversed:barReverse,paintCompatibility:barCompatibility,barBrightness:barBrightness,
             paintVerified:barVerified,waveCompatibility:compatibility,
-            verifiedEffects:Set(verified.map(\.rawValue)),autoStartGPS:autoStartGPS)
+            verifiedEffects:Set(verified.map(\.rawValue)),autoStartGPS:autoStartGPS,
+            colorSpan:barColorSpan,independentLengths:barLengths.isEmpty ? nil : barLengths,smoothVersion:7)
         x.validate()
         if let data = try? JSONEncoder().encode(x) {
             UserDefaults.standard.set(data, forKey:RememberedControl.key(for:id))
@@ -554,12 +572,33 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     func changeBarCount(_ value: Int) {
         let n = max(1,min(1944,value))
-        if n != barCount { barCount = n; barCountConfirmed = false; invalidateBarTest() }
+        // A read-only settings notification can arrive before its write ack.
+        guard !running else { return }
+        if n != barCount {
+            let ratio = Double(barColorSpan)/Double(barCount)
+            barCount = n; barColorSpan = min(n,max(1,Int((Double(n)*ratio).rounded())))
+            barLengths = []; barCountConfirmed = false; invalidateBarTest()
+        }
+    }
+    func setBarColorSpan(_ value: Int) {
+        guard !running, !writing else { return }
+        let span = min(barCount,max(1,value))
+        guard span != barColorSpan else { return }
+        barColorSpan = span; invalidateBarTest()
+    }
+    func setBarLengths(_ lengths: [Int]) {
+        guard !running, !writing else { return }
+        guard lengths.isEmpty || SmoothBarFrame.validLengths(lengths,count:barCount) else {
+            status = "各段像素數須為正整數，總和等於遮罩像素數 (barCount)"; return
+        }
+        guard lengths != barLengths else { return }
+        barLengths = lengths; invalidateBarTest()
+        status = lengths.isEmpty ? "已使用共用地址模式，請停車重新測試" : "已使用獨立連續地址配置，請停車逐段確認"
     }
     func confirmBarCount() {
         guard !running, !writing, barTarget else { return }
         barCountConfirmed = true; barQueryDeadline = nil
-        barInfo = "手動確認：每段 \(barCount) 個可控制像素"
+        barInfo = "手動確認：遮罩共 \(barCount) 個可控制像素"
         saveControl()
     }
     func readBarCount() {
@@ -604,6 +643,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         barQueryDeadline = nil
         if source != .manual { choose(.manual) }
         simulated = Double(kmh); sample(simulated,at:Date())
+        barAnimatedSpeed = Double(kmh); barAnimationAt = Date()
         barVerified = false; autoStartPending = false; saveControl()
         transmitBar(barFrame, manualSpeed: kmh)
     }
@@ -612,7 +652,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         barVerified = true; saveControl()
         status = "已記憶實體進度燈確認結果；選 GPS 後啟用"
     }
-    private func transmitBar(_ frame: SpeedBarFrame, manualSpeed: Int? = nil) {
+    private func transmitBar(_ frame: SmoothBarFrame, manualSpeed: Int? = nil) {
         guard !writing, scanner.transportReady, barTarget else { return }
         let bodies = frame.payloads(from: manualSpeed == nil ? barLast : nil)
         guard !bodies.isEmpty else { return }
@@ -654,7 +694,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
             let accepted = self.scanner.sendScene(packet) { ok in
                 guard self.generation == g else { return }
                 if !ok { fail("進度燈寫入失敗，請重新測試"); return }
-                DispatchQueue.main.asyncAfter(deadline:.now()+0.10) { next(index+1) }
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.06) { next(index+1) }
             }
             if !accepted { fail("進度燈無法送出；請確認 BLE 連線") }
         }
@@ -750,7 +790,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         filtered = raw < 1 && v < 2 ? 0 : v
         gpsStatus = "GPS 即時 · 精度約 \(Int(l.horizontalAccuracy)) m"
         sample(filtered ?? raw, at:l.timestamp)
-        if running { refresh(Date()); sendAuto() }
+        if running { let now = Date(); advanceBar(now); refresh(now); sendAuto() }
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         guard source == .gps else { return }
@@ -778,7 +818,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
             barInfo = "控制器未回覆；可依原 App 的 LED 設定手動確認"
         }
         if source == .gps && speed != nil && !fresh { invalid("GPS 車速逾時，等待新資料") }
-        if source != .gps && now.timeIntervalSince(lastSample) >= 1 {
+        if source != .gps && now.timeIntervalSince(lastSample) >= (barMode ? 0.09 : 1) {
             lastSample = now
             if source == .demo, let start = demoStart {
                 let s = now.timeIntervalSince(start); simulated = demoSpeed(s)
@@ -786,6 +826,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
             }
             sample(simulated, at:now)
         }
+        advanceBar(now)
         if speed != nil { refresh(now) }
         tryAutoStart()
         if running { sendAuto() }
@@ -850,7 +891,7 @@ final class SmartDrive: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard running, fresh, scanner.transportReady, !writing else { return }
         if barMode {
             guard barVerified, barCountConfirmed, barTarget,
-                  Date().timeIntervalSince(lastSent) >= 0.45 else { return }
+                  Date().timeIntervalSince(lastSent) >= 0.10 else { return }
             let frame = barFrame
             if frame != barLast { transmitBar(frame) }
             return
@@ -892,6 +933,7 @@ struct SmartDriveView: View {
     @ObservedObject var model: SmartDrive
     @ObservedObject var scanner: Scanner
     @State private var showReset = false
+    @State private var segmentInput = ""
     var body: some View {
         NavigationStack {
             Form {
@@ -920,7 +962,7 @@ struct SmartDriveView: View {
                             .font(.system(size:60,weight:.semibold,design:.rounded)).monospacedDigit()
                         Text("km/h · \(String(format:"%+.2f",model.acceleration)) m/s²").font(.caption).foregroundStyle(.secondary)
                         if model.barMode {
-                            SpeedBarPreview(speed:model.speed ?? 0, reversed:model.barReverse)
+                            SpeedBarPreview(frame:model.barFrame, speed:model.barAnimatedSpeed)
                             Text("\(model.barFrame.lit) / \(model.barFrame.pixels.count) 像素 · 100 km/h 滿格")
                                 .font(.caption)
                         } else {
@@ -948,7 +990,7 @@ struct SmartDriveView: View {
                             .disabled(!scanner.transportReady || !model.barTarget || model.running || model.writing)
                         Text(model.barInfo).font(.caption).foregroundStyle(.secondary)
                         HStack {
-                            Text("每段像素數")
+                            Text("完整遮罩像素數")
                             Spacer()
                             TextField("100",value: Binding(get:{model.barCount},set:{model.changeBarCount($0)}),format:.number.grouping(.never))
                                 .keyboardType(.numberPad).multilineTextAlignment(.trailing)
@@ -956,6 +998,38 @@ struct SmartDriveView: View {
                         }.disabled(model.running || model.writing)
                         Button(model.barCountConfirmed ? "像素數已確認" : "確認手動輸入的像素數") { model.confirmBarCount() }
                             .disabled(model.barCountConfirmed || !model.barTarget || model.running || model.writing)
+                        Text("共用位址：輸入最長燈條可控制像素數，避免尾端未被覆寫。若硬體未配置該範圍，需先在 Zengge 確認。")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if model.barLengths.isEmpty {
+                            HStack {
+                                Text("短燈條色彩跨度")
+                                Spacer()
+                                TextField("60",value:Binding(get:{model.barColorSpan},set:{model.setBarColorSpan($0)}),format:.number.grouping(.never))
+                                    .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(maxWidth:80)
+                            }.disabled(model.running || model.writing)
+                            Slider(value:Binding(get:{Double(model.barColorSpan)},set:{model.setBarColorSpan(Int($0.rounded()))}),
+                                   in:1...Double(max(2,model.barCount)),step:1)
+                                .disabled(model.running || model.writing || model.barCount == 1)
+                            Text("依最短燈條實際像素數調整，讓藍、青、綠、黃、紅在較短距離內完整呈現。超出色彩跨度的像素維持紅色。共用位址時短條會先滿格。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        DisclosureGroup("進階：獨立連續位址燈條") {
+                            Text("只有每條燈條確定可分開定址時使用。各段像素數總和必須等於完整遮罩像素數。")
+                                .font(.caption).foregroundStyle(.secondary)
+                            TextField("例如 30,50,100",text:$segmentInput).textInputAutocapitalization(.never)
+                            Button("套用獨立長度") {
+                                let values = segmentInput.replacingOccurrences(of:"，",with:",")
+                                    .split(separator:",",omittingEmptySubsequences:false)
+                                    .map { Int($0.trimmingCharacters(in:.whitespacesAndNewlines)) }
+                                if !values.isEmpty && values.allSatisfy({$0 != nil}) {
+                                    model.setBarLengths(values.compactMap{$0})
+                                } else { model.setBarLengths([0]) }
+                            }
+                            if !model.barLengths.isEmpty {
+                                Text("目前："+model.barLengths.map{String($0)}.joined(separator:"、"))
+                                Button("改回共用位址") { model.setBarLengths([]) }
+                            }
+                        }.disabled(model.running || model.writing)
                         Toggle("反向點亮",isOn:Binding(get:{model.barReverse},set:{model.setBarReverse($0)})).disabled(model.running || model.writing)
                         Toggle("相容指令 0x0B（預設 0x0A）",isOn:Binding(get:{model.barCompatibility},set:{model.setBarCompatibility($0)})).disabled(model.running || model.writing)
                         VStack(alignment:.leading,spacing:8) {
@@ -970,7 +1044,7 @@ struct SmartDriveView: View {
                                     Button("\(v)") { model.testBar(v) }.buttonStyle(.bordered)
                                 }
                             }
-                            Text("單位 km/h。等每次傳送完成，實際查看亮燈長度、顏色和減速熄滅。").font(.caption).foregroundStyle(.secondary)
+                            Text("單位 km/h。等每次傳送完成，確認最短燈條有完整漸層、100 時最長燈條沒有白尾、0 時全部熄滅。").font(.caption).foregroundStyle(.secondary)
                         }.disabled(!scanner.transportReady || !model.barTarget || !model.barCountConfirmed || model.running || model.writing)
                         Text("已送出測試："+model.barTestSpeeds.sorted().map{String($0)}.joined(separator:"、"))
                             .font(.caption)
@@ -1022,7 +1096,7 @@ struct SmartDriveView: View {
                     Section("進度燈設定") {
                         Text("亮度 \(Int(model.barBrightness))%")
                         Slider(value:Binding(get:{model.barBrightness},set:{model.setBarBrightness($0)}),in:1...40,step:1)
-                        Text("藍 0–40%、綠 40–60%、黃 60–80%、紅 80–100%。不閃爍，100 km/h 滿格，不是測速儀表。GPS 無效時保留最後燈效。")
+                        Text("17 階藍→青→綠→黃→紅漸層，前緣柔光，約 0.1 秒更新動畫。不閃爍，100 km/h 滿格；實體速率取決於 BLE。GPS 無效時保留最後燈效。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
@@ -1056,7 +1130,7 @@ struct SmartDriveView: View {
                 }
                 Section {
                     if !model.barMode { Button("恢復智慧駕駛預設",role:.destructive) { showReset = true } }
-                    Text("Speed Ambient 0.6.0 · 原生 iOS").font(.caption).foregroundStyle(.secondary)
+                    Text("Speed Ambient 0.7.0 · 原生 iOS").font(.caption).foregroundStyle(.secondary)
                 }
             }.navigationTitle("Smart Drive")
                 .confirmationDialog("恢復五種駕駛狀態的預設？",isPresented:$showReset,titleVisibility:.visible) {
@@ -1073,27 +1147,32 @@ struct SmartDriveView: View {
 }
 
 struct SpeedBarPreview: View {
+    let frame: SmoothBarFrame
     let speed: Double
-    let reversed: Bool
-    private let palette: [Color] = [.gray.opacity(0.18),.blue,.green,.yellow,.red]
     var body: some View {
-        let frame = SpeedBarFrame(count:50,speed:speed,maximum:100,brightness:100,reversed:reversed)
-        VStack(spacing:5) {
-            GeometryReader { geometry in
-                HStack(spacing:1) {
-                    ForEach(0..<50,id:\.self) { i in
-                        RoundedRectangle(cornerRadius:1)
-                            .fill(palette[frame.pixels[i].rawValue])
-                            .frame(width:max(0.1,(geometry.size.width-49)/50))
-                    }
+        let peak = frame.brightness
+        VStack(spacing:6) {
+            ForEach(Array(frame.lengths.enumerated()),id:\.offset) { entry in
+                let offset = frame.lengths.prefix(entry.offset).reduce(0,+)
+                let count = entry.element
+                let cells = min(50,count)
+                if frame.lengths.count > 1 {
+                    Text("燈條 \(entry.offset+1) · \(count) 像素").font(.caption2)
                 }
-            }.frame(height:25)
-            HStack {
-                Text(reversed ? "100" : "0")
-                Spacer();Text(reversed ? "60" : "40")
-                Spacer();Text(reversed ? "40" : "60")
-                Spacer();Text(reversed ? "0" : "100")
-            }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                GeometryReader { geometry in
+                    HStack(spacing:1) {
+                        ForEach(0..<cells,id:\.self) { i in
+                            let pixel = frame.pixels[offset+min(count-1,i*count/cells)]
+                            RoundedRectangle(cornerRadius:1)
+                                .fill(pixel.value == 0 ? Color.gray.opacity(0.15) :
+                                      Color(hue:Double(pixel.hue)/360,saturation:1,
+                                            brightness:min(1,Double(pixel.value)/Double(peak))))
+                                .frame(width:max(0.1,(geometry.size.width-Double(cells-1))/Double(cells)))
+                        }
+                    }
+                }.frame(height:20)
+            }
+            Text("動畫車速 \(Int(speed.rounded())) km/h").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
         }.accessibilityLabel("燈條模擬 \(Int(min(100,max(0,speed))))% 點亮")
     }
 }

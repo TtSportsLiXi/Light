@@ -66,6 +66,101 @@ struct SpeedBarFrame: Equatable {
     }
 }
 
+// Smooth spatial palette, a short fractional-luminance leading edge, and
+// independent normalized ranges when a controller exposes contiguous addresses.
+// This does not alter any hardware configuration or claim independent outputs.
+struct SmoothBarFrame: Equatable {
+    struct Pixel: Hashable {
+        let hue: Int
+        let value: Int
+        static let off = Pixel(hue: 0, value: 0)
+    }
+    let pixels: [Pixel]
+    let lengths: [Int]
+    let brightness: Int
+    var lit: Int { pixels.filter { $0.value > 0 }.count }
+
+    static func validLengths(_ lengths: [Int], count: Int) -> Bool {
+        !lengths.isEmpty && lengths.count <= 32 &&
+        lengths.allSatisfy { (1...1944).contains($0) } &&
+        lengths.reduce(0,+) == count
+    }
+
+    init(count: Int, speed: Double, maximum: Int = 100, brightness: Int,
+         reversed: Bool, colorSpan: Int, independentLengths: [Int] = []) {
+        let n = max(1,min(1944,count))
+        let fraction = speed.isFinite ? min(1,max(0,speed/Double(max(1,maximum)))) : 0
+        let value = max(1,min(40,brightness))
+        self.brightness = value
+        let independent = Self.validLengths(independentLengths,count:n)
+        lengths = independent ? independentLengths : [n]
+        var result: [Pixel] = []
+        result.reserveCapacity(n)
+        for length in lengths {
+            // Shared outputs use the shortest strip as the colour reference;
+            // independently addressed strips each receive their own entire ramp.
+            let span = independent ? length : min(length,max(1,colorSpan))
+            let filled = fraction * Double(length)
+            let feather = max(1,min(3,Double(length)*0.025))
+            let forward: [Pixel] = (0..<length).map { i in
+                // Zero and full have exact endpoints, including the last pixel.
+                let amplitude = fraction == 1 ? 1 :
+                    min(1,max(0,(filled-Double(i))/feather))
+                // Four brightness steps limit BLE writes at the moving edge.
+                let level = Int((amplitude*4).rounded())
+                guard level > 0 else { return .off }
+                let position = min(1,Double(i)/Double(max(1,span-1)))
+                // 17 hue levels from blue, through cyan and green, to red.
+                let hue = 240 - 15*Int((position*16).rounded())
+                return Pixel(hue:hue,value:max(1,Int((Double(value)*Double(level)/4).rounded())))
+            }
+            result.append(contentsOf: reversed ? Array(forward.reversed()) : forward)
+        }
+        pixels = result
+    }
+
+    func payloads(from previous: SmoothBarFrame?) -> [Data] {
+        let old = previous.flatMap { $0.pixels.count == pixels.count ? $0 : nil }
+        let size = (pixels.count+7)/8
+        var masks: [Pixel:[UInt8]] = [:]
+        var changed = Set<Pixel>()
+        for i in pixels.indices {
+            let color = pixels[i]
+            let differs = old?.pixels[i] != color
+            if differs { changed.insert(color) }
+            // Follow the validated E1 0D convention: all current pixels of
+            // changed non-black colours, only newly unlit pixels for black.
+            if color == .off && !differs { continue }
+            if masks[color] == nil { masks[color] = [UInt8](repeating:0,count:size) }
+            masks[color]![i/8] |= UInt8(0x80 >> (i%8))
+        }
+        let order = changed.sorted {
+            if $0.value == 0 || $1.value == 0 { return $0.value < $1.value }
+            if $0.hue != $1.hue { return $0.hue > $1.hue }
+            return $0.value < $1.value
+        }
+        return order.compactMap { color in
+            guard let mask = masks[color] else { return nil }
+            let hs = (color.hue << 7) | 100
+            let body: [UInt8] = [0xE1,0x0D,0,1,80,100,0,
+                                 UInt8(hs>>8),UInt8(hs&255),UInt8(color.value),100]
+            return Data(body+mask)
+        }
+    }
+}
+
+struct BarMotion {
+    // Independent of the GPS sampling interval. Bounded interpolation avoids
+    // an abrupt catch-up frame after iOS has suspended a timer.
+    static func step(current: Double, target: Double, elapsed: Double) -> Double {
+        let goal = target.isFinite ? min(100,max(0,target)) : 0
+        let start = current.isFinite ? min(100,max(0,current)) : 0
+        let dt = elapsed.isFinite ? min(0.25,max(0,elapsed)) : 0
+        let next = start + (goal-start)*(1-exp(-dt/0.28))
+        return abs(goal-next) < 0.12 ? goal : next
+    }
+}
+
 struct SpeedBarDeviceInfo {
     let product: Int
     let count: Int?
@@ -104,12 +199,19 @@ struct RememberedControl: Codable, Equatable {
     var waveCompatibility = false
     var verifiedEffects: Set<Int> = []
     var autoStartGPS = false
+    var colorSpan: Int? = nil
+    var independentLengths: [Int]? = nil
+    var smoothVersion: Int? = nil
 
     mutating func validate() {
         if !(1...1944).contains(count) {
             count = 100; countConfirmed = false; paintVerified = false
         }
         if !countConfirmed { paintVerified = false }
+        if let span = colorSpan { colorSpan = min(count,max(1,span)) }
+        if let lengths = independentLengths, !SmoothBarFrame.validLengths(lengths,count:count) {
+            independentLengths = nil; paintVerified = false
+        }
         barBrightness = barBrightness.isFinite ? min(40,max(1,barBrightness)) : 20
         verifiedEffects = verifiedEffects.intersection([1,3,9])
     }

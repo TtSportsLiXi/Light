@@ -55,3 +55,84 @@ var unverified = RememberedControl(barMode:false,verifiedEffects:[3,999],autoSta
 unverified.validate()
 precondition(!unverified.selectedModeVerified && unverified.verifiedEffects == [3])
 print("PASS: local control settings round-trip, UUID isolation, unique migration, validation and activation guards")
+
+// New renderer: replay real E1 0D masks into an emulated LED buffer, starting
+// with an unrelated colour, to prove every address is overwritten/cleared.
+func smooth(_ speed: Double, count: Int = 100, span: Int = 60,
+            lengths: [Int] = [], reverse: Bool = false, brightness: Int = 20) -> SmoothBarFrame {
+    SmoothBarFrame(count:count,speed:speed,brightness:brightness,reversed:reverse,
+                   colorSpan:span,independentLengths:lengths)
+}
+func replay(_ payloads: [Data], into pixels: inout [SmoothBarFrame.Pixel]) {
+    for data in payloads {
+        let bytes = Array(data)
+        precondition(bytes.count == 11+(pixels.count+7)/8)
+        precondition(bytes[0] == 0xE1 && bytes[1] == 0x0D)
+        let hs = Int(bytes[7])*256+Int(bytes[8])
+        let color = SmoothBarFrame.Pixel(hue:hs>>7,value:Int(bytes[9]))
+        for i in pixels.indices where (bytes[11+i/8] & UInt8(0x80>>(i%8))) != 0 {
+            pixels[i] = color
+        }
+        if pixels.count % 8 != 0 {
+            let unused = 8-pixels.count%8
+            precondition(Int(bytes.last!) & ((1<<unused)-1) == 0)
+        }
+    }
+}
+let full = smooth(100,count:137,span:37)
+precondition(full.lit == 137 && full.pixels.last?.hue == 0)
+precondition(Set(full.pixels.prefix(37).map(\.hue)).count == 17)
+precondition(full.pixels[0].hue == 240 && full.pixels[36].hue == 0)
+precondition(smooth(0,count:137,span:37).lit == 0)
+precondition(smooth(100,count:137,span:37,reverse:true).pixels == Array(full.pixels.reversed()))
+let partial = smooth(50,count:137,span:37)
+precondition(partial.pixels.contains { $0.value > 0 && $0.value < 20 })
+let multi = smooth(100,count:150,span:60,lengths:[20,40,90])
+precondition(multi.lengths == [20,40,90])
+for offset in [0,20,60] { precondition(multi.pixels[offset].hue == 240) }
+for endpoint in [19,59,149] { precondition(multi.pixels[endpoint].hue == 0) }
+let multiHalf = smooth(50,count:150,span:60,lengths:[20,40,90])
+precondition((9...10).contains(multiHalf.pixels[0..<20].filter{$0.value>0}.count))
+precondition((19...20).contains(multiHalf.pixels[20..<60].filter{$0.value>0}.count))
+precondition((44...45).contains(multiHalf.pixels[60..<150].filter{$0.value>0}.count))
+precondition(!SmoothBarFrame.validLengths([20,40,89],count:150))
+precondition(!SmoothBarFrame.validLengths([Int.max,1],count:150))
+precondition(smooth(100,count:150,lengths:[20,40,89]).lengths == [150])
+for layout in [[137],[20,40,77]] {
+    var buffer = [SmoothBarFrame.Pixel](repeating:.init(hue:270,value:100),count:137)
+    var prev: SmoothBarFrame? = nil
+    for speed in Array(stride(from:0.0,through:100.0,by:0.5)) + Array(stride(from:100.0,through:0.0,by:-0.5)) {
+        let f = smooth(speed,count:137,span:37,lengths:layout.count == 1 ? [] : layout)
+        let packets = f.payloads(from:prev)
+        replay(packets,into:&buffer)
+        precondition(buffer == f.pixels)
+        precondition(f.payloads(from:f).isEmpty)
+        prev = f
+    }
+    precondition(buffer.allSatisfy { $0 == .off })
+}
+let longest = smooth(100,count:1944,span:400)
+precondition(longest.payloads(from:nil).allSatisfy { SpeedBarFrame.wrap($0,sequence:1,command:0x0A).count <= 262 })
+var animated = 0.0
+for _ in 0..<100 {
+    let next = BarMotion.step(current:animated,target:100,elapsed:0.1)
+    precondition(next >= animated && next <= 100)
+    animated = next
+}
+precondition(animated == 100)
+for _ in 0..<100 { animated = BarMotion.step(current:animated,target:0,elapsed:0.1) }
+precondition(animated == 0)
+precondition(BarMotion.step(current:0,target:100,elapsed:60)<100)
+let oldJSON = """
+{"barMode":true,"count":100,"countConfirmed":true,"reversed":false,"paintCompatibility":false,"barBrightness":20,"paintVerified":true,"waveCompatibility":false,"verifiedEffects":[],"autoStartGPS":true}
+"""
+let oldSettings = try JSONDecoder().decode(RememberedControl.self,from:Data(oldJSON.utf8))
+precondition(oldSettings.countConfirmed && oldSettings.smoothVersion == nil && oldSettings.colorSpan == nil)
+var newSettings = oldSettings
+newSettings.colorSpan = 45
+newSettings.independentLengths = [30,70]
+newSettings.smoothVersion = 7
+newSettings.validate()
+let newRestored = try JSONDecoder().decode(RememberedControl.self,from:JSONEncoder().encode(newSettings))
+precondition(newRestored == newSettings)
+print("PASS: smooth gradient, fractional tip, full mask replay, unequal lengths, zero/full, reversal, bounded motion and settings migration")
